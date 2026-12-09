@@ -31,6 +31,21 @@ function initNavigation() {
   });
 }
 
+function appendFormattedText(parent, text) {
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const parts = text.split(tokenRegex);
+  parts.forEach((part) => {
+    if (!part) return;
+    if (part.startsWith('**') && part.endsWith('**')) {
+      parent.append(createEl('strong', '', part.slice(2, -2)));
+    } else if (part.startsWith('`') && part.endsWith('`')) {
+      parent.append(createEl('code', '', part.slice(1, -1)));
+    } else {
+      parent.append(document.createTextNode(part));
+    }
+  });
+}
+
 function renderPdfViewer(container, post) {
   const shell = createEl('div', 'pdf-viewer-shell');
 
@@ -44,6 +59,80 @@ function renderPdfViewer(container, post) {
 
   shell.append(toolbar, iframe);
   container.append(shell);
+}
+
+function renderDiagramViewer(container, post) {
+  if (post.intro) {
+    const intro = createEl('p', 'diagram-intro');
+    appendFormattedText(intro, post.intro);
+    container.append(intro);
+  }
+
+  const shell = createEl('div', 'pdf-viewer-shell');
+
+  const toolbar = createEl('div', 'pdf-toolbar');
+  toolbar.append(createEl('span', 'pdf-filename', post.fileName));
+
+  const iframe = createEl('iframe', 'diagram-frame');
+  iframe.src = post.diagramUrl;
+  iframe.title = post.title;
+  iframe.loading = 'eager';
+
+  shell.append(toolbar, iframe);
+  container.append(shell);
+}
+
+function renderStructuredArticle(container, post) {
+  const content = createEl('div', 'article-content');
+
+  if (post.metaCard?.length) {
+    const card = createEl('div', 'article-meta-card');
+    post.metaCard.forEach((line) => {
+      const p = createEl('p');
+      appendFormattedText(p, line);
+      card.append(p);
+    });
+    content.append(card);
+  }
+
+  post.sections?.forEach((section) => {
+    const secEl = createEl('section', 'article-section');
+    if (section.heading) {
+      secEl.append(createEl('h2', 'article-h2', section.heading));
+    }
+
+    section.blocks?.forEach((block) => {
+      if (block.type === 'h3') {
+        secEl.append(createEl('h3', 'article-h3', block.text));
+      } else if (block.type === 'p') {
+        const p = createEl('p', 'article-p');
+        appendFormattedText(p, block.text);
+        secEl.append(p);
+      } else if (block.type === 'note') {
+        const note = createEl('p', 'article-note');
+        appendFormattedText(note, block.text);
+        secEl.append(note);
+      } else if (block.type === 'ul' || block.type === 'ol') {
+        const list = createEl('ul', `article-list article-list--${block.type}`);
+        const listEl = block.type === 'ol' ? createEl('ol', 'article-list article-list--ol') : list;
+        block.items?.forEach((item) => {
+          const li = createEl('li');
+          appendFormattedText(li, item);
+          listEl.append(li);
+        });
+        secEl.append(listEl);
+      } else if (block.type === 'code') {
+        const pre = createEl('pre', 'article-pre');
+        const code = createEl('code', '', block.content);
+        pre.append(code);
+        secEl.append(pre);
+      }
+    });
+
+    content.append(secEl);
+  });
+
+  container.append(content);
 }
 
 function renderArticle() {
@@ -74,6 +163,10 @@ function renderArticle() {
     bodyEl.replaceChildren();
     if (post.pdfUrl) {
       renderPdfViewer(bodyEl, post);
+    } else if (post.diagramUrl) {
+      renderDiagramViewer(bodyEl, post);
+    } else if (post.sections) {
+      renderStructuredArticle(bodyEl, post);
     }
   }
 

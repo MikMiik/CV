@@ -59,6 +59,9 @@ body {
   max-width: var(--prose-max);
   line-height: 1.7;
   color: var(--color-text-muted);
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

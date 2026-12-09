@@ -110,6 +110,9 @@
   color: var(--color-text-muted);
   max-width: 60ch;
   line-height: 1.65;
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
 }
 
 .hero-actions {
@@ -192,6 +195,9 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   line-height: 1.6;
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
 }
 
 .card-footer {
@@ -376,6 +382,9 @@
   font-size: var(--text-sm);
   color: var(--color-text-muted);
   line-height: 1.65;
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
 }
 
 /* Integrated Blog */
@@ -508,6 +517,9 @@
   color: var(--color-text-muted);
   font-size: var(--text-sm);
   line-height: 1.65;
+  text-align: justify;
+  text-justify: inter-word;
+  hyphens: auto;
 }
 
 .flow-steps {

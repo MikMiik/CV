@@ -1,18 +1,19 @@
 export const CASE_STUDIES = {
   nextu: {
-    meta: 'Production · Jan 2026 – Present · Team of 2',
+    meta: 'Production · AI-Assisted · Jan 2026 – Present · Team of 2',
     title: 'NextU Ecosystem (Next Universe & NextStay)',
     problem:
-      'Evolved two interconnected platforms from initial versions into redesigned V2 systems aligned with a new multi-brand business model: NextU as a membership-driven co-living chain and NextStay as a multi-brand rental marketplace.',
+      'Dual-platform co-living and rental marketplace ecosystem evolving from initial V1 products into redesigned V2 architectures aligned with a membership-driven co-living chain (NextU) and a multi-brand rental marketplace (NextStay).',
     architecture: [
       'Next.js Customer & Admin Portals',
-      'NextU V2 Co-Living Platform',
-      'NextStay V2 Multi-Brand Marketplace',
-      'Cross-Platform Partner Integration'
+      'NextU (C# / ASP.NET · SQL Server)',
+      'NextStay (Express.js · MySQL)',
+      'Docker · Nginx · RabbitMQ · Redis'
     ],
     solutions: [
-      'NextU: Maintained initial Next.js, C# / ASP.NET, and SQL Server workflows, then led the V2 system redesign unifying chain-wide operations, room bookings, membership service plans, community events, and partner distribution.',
-      'NextStay: Re-architected the initial rental directory into a V2 multi-brand marketplace supporting both independent agent leads and verified partner brands with online booking and automated commission settlement.'
+      'NextU (nextu.vn & Admin Portal): Built responsive Next.js interfaces, refactored C# / ASP.NET APIs with SQL Server, and led the V2 redesign unifying chain-wide operations, room bookings, membership service plans, events, and partner distribution.',
+      'NextStay (nextstay.vn & Admin Portal): Built the rental discovery platform with Next.js, Express.js, and MySQL, then re-architected it into a V2 multi-brand marketplace supporting independent agent leads, verified partner brands, online booking, and automated commission settlement.',
+      'DevOps & Operations: Managed end-to-end production deployments, server environment configurations, monitoring, and backup workflows.'
     ],
     links: [
       { label: 'nextu.vn', href: 'https://nextu.vn/' },
@@ -22,44 +23,86 @@ export const CASE_STUDIES = {
     ]
   },
   tyhh: {
-    meta: 'Personal Project · 3 Repos · LMS & Realtime',
+    meta: 'Personal · Hand-coded · Last commit: Jan 11, 2026 · 3 Repos',
     title: 'Online Video Learning Platform (Tyhh)',
     problem:
-      'Full-stack LMS supporting teacher course/schedule management, student learning via video and documents, and an interactive Playground Virtual Lab for chemical combinations.',
+      'Full-stack Learning Management System supporting teacher course and schedule management, student learning via video and documents, and an interactive Playground Virtual Lab for chemical combinations.',
     architecture: [
-      'TYHH-MUI (React / Next.js)',
-      'TYHH-ADMIN (Admin Portal)',
-      'TYHH-BE (Express.js · MySQL)',
-      'WebSocket + JWT / OAuth'
+      'TYHH-MUI (React · Redux · MUI)',
+      'TYHH-ADMIN (Next.js · TS · Tailwind · Shadcn)',
+      'TYHH-BE (Express.js · Sequelize · MySQL)',
+      'WebSocket · JWT · OAuth · Nodemailer'
     ],
     solutions: [
-      'Structured across 3 repositories (TYHH-MUI, TYHH-ADMIN, TYHH-BE) for student UI, admin dashboard, and backend services.',
-      'Implemented JWT & OAuth authentication with role-based access control (RBAC).',
-      'Built real-time notifications and comment systems using WebSockets.',
-      'Developed the interactive Playground Virtual Lab and student ranking system.'
+      'Built end-to-end LMS workflows for teachers and students, including course/schedule management, video/document lessons, student ranking, and an interactive chemical combination Playground Virtual Lab.',
+      'Implemented real-time notifications and live comment systems using WebSockets alongside transactional email delivery with Nodemailer.',
+      'Designed secure JWT & OAuth authentication with role-based access control (RBAC) across separate student frontend and Next.js/Shadcn admin portal.'
     ],
     links: [
-      { label: 'GitHub: MikMiik', href: 'https://github.com/MikMiik' }
+      { label: 'TYHH-MUI', href: 'https://github.com/MikMiik/TYHH-MUI' },
+      { label: 'TYHH-BE', href: 'https://github.com/MikMiik/TYHH-BE' },
+      { label: 'TYHH-ADMIN', href: 'https://github.com/MikMiik/TYHH-ADMIN' }
     ]
   },
   lolmatrix: {
-    meta: 'Personal Project · 2 Repos · Data Sync & Matrix',
+    meta: 'Personal · AI-Assisted · 2 Repos · Data Sync & Matrix',
     title: 'League of Legends Matrix (LOL Matrix)',
     problem:
-      'Matchup-lookup platform helping players explore champion matchup matrices, share practical experiences, and manage rune, skill-order, item-build, and summoner-spell recommendations.',
+      'Full-stack matchup-lookup platform designed to guide new League of Legends players through interactive champion matchup matrices and community-shared build recommendations.',
     architecture: [
       'Riot Data Dragon',
-      'Sync & Filter Script',
-      'Express.js + Sequelize + MySQL',
-      'Next.js + Tailwind (Cookie JWT)'
+      'Mode-Filtered Sync Scripts',
+      'LOLMatrix-BE (Express.js · Sequelize · MySQL)',
+      'LOLMatrix-FE (Next.js · Tailwind · Cookie JWT)'
     ],
     solutions: [
-      'Built Data Dragon synchronization scripts filtering catalog data by target mode (Summoner\'s Rift items, CLASSIC summoner spells).',
-      'Designed cookie-based JWT authentication flow across Next.js frontend (LOLMatrix-FE) and Express.js backend (LOLMatrix-BE).',
-      'Implemented APIs for matchup matrix retrieval, matchup details, and community experience sharing.'
+      'Developed responsive frontend flows for exploring champion matchup matrices, inspecting matchup details, and publishing rune, skill-order, item-build, and summoner-spell recommendations.',
+      'Built automated Riot Data Dragon synchronization scripts filtered by target game mode (Summoner\'s Rift items, CLASSIC summoner spells) to maintain clean catalog data.',
+      'Designed cookie-based JWT authentication and RESTful APIs for catalog sync, matchup matrix retrieval, and community experience sharing.'
     ],
     links: [
-      { label: 'GitHub: MikMiik', href: 'https://github.com/MikMiik' }
+      { label: 'LOLMatrix-FE', href: 'https://github.com/MikMiik/LOLMatrix-FE' },
+      { label: 'LOLMatrix-BE', href: 'https://github.com/MikMiik/LOLMatrix-BE' }
+    ]
+  },
+  blogk: {
+    meta: 'Personal · Hand-coded · Last commit: Aug 10, 2025 · 2 Repos',
+    title: 'Multi-author Blog (Blogk)',
+    problem:
+      'Multi-author publishing and social reading platform combining user/post management, social engagement, real-time messaging, and an integrated OpenAI assistant.',
+    architecture: [
+      'BlogkUI (React · Redux · SCSS)',
+      'BlogkApi (Express.js · Sequelize · MySQL)',
+      'WebSocket (Chat & Push Notifications)',
+      'OpenAI Chatbot · JWT · OAuth · Nodemailer'
+    ],
+    solutions: [
+      'Built multi-author user and post management alongside full social interactions including follows, likes, and nested comments.',
+      'Implemented real-time one-to-one messaging and instant push notifications using WebSockets, paired with Nodemailer email workflows.',
+      'Integrated an OpenAI-powered chatbot directly into the platform and secured sessions with JWT and OAuth authentication.'
+    ],
+    links: [
+      { label: 'BlogkUI', href: 'https://github.com/MikMiik/BlogkUI' },
+      { label: 'BlogkApi', href: 'https://github.com/MikMiik/BlogkApi' }
+    ]
+  },
+  nettruyen: {
+    meta: 'Personal · Hand-coded · Last commit: Sep 28, 2025 · 1 Repo',
+    title: 'Nettruyen Crawler + Reading Platform',
+    problem:
+      'Automated manga aggregation and reading platform maintaining a large, continuously updated library systematically organized by genre and chapter.',
+    architecture: [
+      'Puppeteer Automated Crawler',
+      'Express.js · Sequelize · MySQL',
+      'React Catalog & Chapter Reader UI'
+    ],
+    solutions: [
+      'Built an automated Puppeteer web crawler to scrape, normalize, and periodically update manga metadata, genres, and chapters into a relational MySQL database.',
+      'Implemented a clean React reading interface with genre-filtered catalog browsing and sequential chapter reader pages.',
+      'Developed Express.js & Sequelize backend APIs for efficient content delivery while reusing the authentication and notification stack from prior projects.'
+    ],
+    links: [
+      { label: 'NettruyenFull', href: 'https://github.com/MikMiik/NettruyenFull' }
     ]
   }
 };
@@ -460,12 +503,125 @@ sudo sshd -t && sudo systemctl restart ssh`
   'vps-deployment-workflow': {
     slug: 'vps-deployment-workflow',
     category: 'Learning',
-    date: '2026',
+    date: 'Oct 18, 2025',
     title: 'VPS & Nginx Deployment Workflow (Diagram)',
     fileName: 'Workflow.drawio.html',
     diagramUrl: './assets/docs/Workflow.drawio.html',
     intro:
       'End-to-end Ubuntu VPS deployment workflow covering DNS records, user and sudo provisioning, Nginx installation and virtual host symlinks, Node.js and PM2 process management, frontend build publishing, and WebSocket reverse proxy configuration. Embedded directly from the original Draw.io export with interactive zoom, pan, and lightbox controls preserved.',
     tags: ['DevOps', 'Nginx', 'PM2', 'Draw.io']
+  },
+  'react-fundamentals-hooks-notes': {
+    slug: 'react-fundamentals-hooks-notes',
+    category: 'Learning',
+    date: 'Apr 25, 2025',
+    title: 'React Fundamentals & Hooks — Study Notes',
+    tags: ['React', 'Hooks', 'Tooling', 'Frontend'],
+    sections: [
+      {
+        heading: '1. Project Setup, Package Managers & Tooling',
+        blocks: [
+          {
+            type: 'code',
+            content: `npm create vite@latest . -- --template react
+npm install
+npm install -g npm-check-updates
+Remove-Item -Recurse -Force .git   # PowerShell (or rm -r -fo .git)`
+          },
+          {
+            type: 'ul',
+            items: [
+              '**npm:** Default Node.js package manager for installing, managing, and sharing JavaScript libraries. Supports **project scope** (installed in the current project) and **global scope** (installed at the user level).',
+              '**npx:** Executes CLI binaries (`bin` files) exposed by packages inside `node_modules/.bin`. If the package is not installed locally, `npx` temporarily downloads it from npm, executes the command, and removes it afterward.',
+              '**yarn:** An alternative package manager to npm (installable via `npm install -g yarn`) with different resolution and caching behavior.',
+              '**`dependencies` vs `devDependencies`:** `devDependencies` are used only during development, whereas `dependencies` are required in both development and production.',
+              '**`bin` files:** When a package exposes a `bin` entry (e.g., `create-react-app`), it registers a CLI command runnable directly in the terminal; uninstalling the package removes its binary as well.',
+              '**Project directories & utilities:** `node_modules` stores installed libraries; `public` holds static assets served directly by URL path; `nanoid` generates compact random IDs; omitting a filename in an ES import defaults to `index`; `import.meta` provides metadata about the currently executing ES module.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '2. JSX Expressions & PropTypes',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Curly braces `{}` in JSX:** Accept JavaScript expressions (ternary operators, object properties, image `src` values) but not statements such as `if-else` blocks.',
+              '**ESLint `prop-types` warnings:** Install `prop-types` (`npm install prop-types`) and declare runtime prop contracts on components when ESLint enforces prop validation.'
+            ]
+          },
+          {
+            type: 'code',
+            content: `MainContent.propTypes = {
+  image: PropTypes.string.isRequired,
+  title: PropTypes.string.isRequired,
+  desc: PropTypes.string,
+};`
+          }
+        ]
+      },
+      {
+        heading: '3. Side Effects & Lifecycle (useEffect vs useLayoutEffect)',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**`useEffect(callback)` (rarely used):** Runs the callback after every render once DOM elements are committed. Even if written before `return`, the callback is deferred until the UI renders.',
+              '**`useEffect(callback, [])`:** Runs once after initial mount and does not re-run on subsequent re-renders—preventing repeated API calls on every `useState` update.',
+              '**`useEffect(callback, [deps])`:** Re-runs the callback whenever any value in `deps` changes. In all three forms, the callback always executes after the component mounts.',
+              '**Why side effects matter:** React prioritizes rendering UI to the DOM first before running side effects so non-UI logic does not block or conflict with rendering.',
+              '**Cleanup functions:** Always run before a component unmounts (preventing memory leaks from `window` event listeners or timers) and always run before the next callback executes when dependencies change (cleaning up the previous state before applying the next).'
+            ]
+          },
+          {
+            type: 'code',
+            content: `return () => {
+  window.removeEventListener('scroll', handleScroll);
+  clearInterval(timerId);
+};`
+          },
+          { type: 'h3', text: 'Execution Order Comparison' },
+          {
+            type: 'ul',
+            items: [
+              '**`useEffect`:** (1) Update state → (2) Mutate DOM → (3) Paint UI → (4) Run cleanup if `deps` changed → (5) Run `useEffect` callback.',
+              '**`useLayoutEffect`:** (1) Update state → (2) Mutate DOM → (3) Run cleanup synchronously if `deps` changed → (4) Run `useLayoutEffect` callback synchronously → (5) Paint UI.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '4. Refs, Memoization & State Patterns',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**`useRef`:** Persists a mutable reference (`{ current }`) to a DOM element or arbitrary value (such as a `setInterval` ID) across re-renders without resetting on each new function scope.',
+              '**`React.memo()` (HOC):** Alongside Hooks and Render Props, HOCs help reuse logic. `memo` compares previous and next props to skip unnecessary re-renders. Because inline functions get a new reference on every render, pair `React.memo` with `useCallback` for function props (avoid `useCallback` when `memo` is not used).',
+              '**`useCallback(fn, deps)` & `useMemo(fn, deps)`:** `useCallback` caches function references across renders until `deps` change; `useMemo` caches computed values to avoid repeating expensive logic unnecessarily.',
+              '**`useReducer`:** Suitable for complex or nested state transitions following four steps: (1) initial state, (2) action definitions, (3) reducer function, and (4) `dispatch`.',
+              '**Context (`createContext` & `useContext`):** Passes data down the component tree without prop drilling via three steps: create context, wrap the parent in `<Context.Provider value={...}>`, and consume with `useContext(Context)`.',
+              '**`forwardRef` & `useImperativeHandle`:** `forwardRef` passes a parent ref into a child component, while `useImperativeHandle(ref, () => ({ ... }), [deps])` restricts what methods or properties the child exposes instead of leaking the entire DOM node.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '5. Styling, Routing & Next Topics',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**CSS in Dev vs Prod:** Styles are injected as internal CSS during development and bundled into external CSS files in production.',
+              '**CSS Modules:** Importing `styles from \'./Paragraph.module.css\'` scopes each camelCase class name uniquely by file path, preventing collisions. Avoid styling bare HTML tag names inside modules; handle shared base styles with a dedicated `GlobalStyles` wrapper component.',
+              '**`clsx`:** Cleanly composes conditional and global class names—e.g. `clsx(styles.btn, \'flex\', { [styles.active]: isActive })`—keeping keys whose values are truthy.',
+              '**React Router navigation:** `Link` renders an anchor for user clicks; `NavLink` adds active-route styling; `Navigate` performs declarative redirects via logic; `useNavigate` handles imperative navigation.',
+              '**Follow-up study queue:** Access Token & Refresh Token flows, and Axios request/response interceptors.'
+            ]
+          }
+        ]
+      }
+    ]
   }
 };

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blog — Pham Van Minh</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/reset.css">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/post.css">
+  <script type="module" src="./js/post.js"></script>
+</head>
+<body>
+  <div class="bg-motif" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice">
+      <path d="M1080 -60C1140 120 1290 190 1480 150C1320 260 1260 410 1350 560C1190 450 1040 460 920 560C1010 380 990 180 1080 -60Z" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M1180 40C1220 170 1320 230 1450 220" stroke="currentColor" stroke-width="0.9"/>
+      <path d="M-60 660C90 610 210 660 280 790C190 780 120 830 90 930C20 840 -20 750 -60 660Z" stroke="currentColor" stroke-width="1.2"/>
+      <circle cx="1220" cy="210" r="180" stroke="currentColor" stroke-width="0.7" stroke-dasharray="6 8"/>
+    </svg>
+  </div>
+
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html">Pham Van Minh</a>
+      <div class="header-actions">
+        <nav aria-label="Primary navigation">
+          <button
+            class="nav-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="primary-nav"
+            data-nav-toggle
+          >
+            Menu
+          </button>
+          <ul class="nav-list" id="primary-nav" data-nav-list>
+            <li><a class="nav-link" href="./index.html#experience">Experience</a></li>
+            <li><a class="nav-link" href="./index.html#projects">Projects</a></li>
+            <li><a class="nav-link" href="./index.html#skills">Skills</a></li>
+            <li><a class="nav-link" href="./index.html#blog">Blog</a></li>
+            <li><a class="nav-link" href="./index.html#contact">Contact</a></li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <article>
+      <header class="article-hero">
+        <div class="container article-hero-inner">
+          <a class="back-link" href="./index.html#blog">← Back to Blog</a>
+          <div class="article-hero-main">
+            <span class="section-label" data-article-meta></span>
+            <h1 class="article-title" data-article-title></h1>
+            <ul class="tag-list" data-article-tags></ul>
+          </div>
+        </div>
+      </header>
+
+      <div class="container article-main">
+        <div data-article-body></div>
+        <nav class="article-nav" aria-label="Article navigation" data-article-nav></nav>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="section-label">Pham Van Minh · Hanoi</span>
+      <a class="nav-link" href="./index.html">Portfolio</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pham Van Minh — Full-stack Developer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/reset.css">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <div class="bg-motif" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice">
+      <path d="M1080 -60C1140 120 1290 190 1480 150C1320 260 1260 410 1350 560C1190 450 1040 460 920 560C1010 380 990 180 1080 -60Z" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M1180 40C1220 170 1320 230 1450 220" stroke="currentColor" stroke-width="0.9"/>
+      <path d="M-60 660C90 610 210 660 280 790C190 780 120 830 90 930C20 840 -20 750 -60 660Z" stroke="currentColor" stroke-width="1.2"/>
+      <circle cx="1220" cy="210" r="180" stroke="currentColor" stroke-width="0.7" stroke-dasharray="6 8"/>
+    </svg>
+  </div>
+
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./index.html">Pham Van Minh</a>
+      <div class="header-actions">
+        <nav aria-label="Primary navigation">
+          <button
+            class="nav-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="primary-nav"
+            data-nav-toggle
+          >
+            Menu
+          </button>
+          <ul class="nav-list" id="primary-nav" data-nav-list>
+            <li><a class="nav-link" href="#experience">Experience</a></li>
+            <li><a class="nav-link" href="#projects">Projects</a></li>
+            <li><a class="nav-link" href="#skills">Skills</a></li>
+            <li><a class="nav-link" href="#blog">Blog</a></li>
+            <li><a class="nav-link" href="#contact">Contact</a></li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="container hero-inner">
+        <span class="section-label hero-eyebrow">Full-stack Developer · Hanoi</span>
+        <h1 class="hero-title" id="hero-heading">Building production web applications from data architecture to deployment.</h1>
+        <p class="hero-subtitle">
+          Third-year Mathematics and Informatics student at Hanoi University of Science and Technology and Full-stack Developer at NextU, specializing in responsive Next.js interfaces, scalable APIs, and end-to-end production deployment and operations.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="./assets/Resume.pdf" target="_blank" rel="noopener noreferrer">Download Resume</a>
+          <a class="btn btn-secondary" href="#projects">Featured Projects</a>
+          <a class="btn btn-secondary" href="#contact">Contact</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="experience" aria-labelledby="experience-heading">
+      <div class="container section-grid">
+        <div class="section-header">
+          <span class="section-label">01</span>
+          <h2 class="section-title" id="experience-heading">Work Experience</h2>
+        </div>
+        <div class="timeline">
+          <article class="timeline-item">
+            <div class="timeline-meta">
+              <span class="timeline-meta-row">
+                <svg class="timeline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                  <line x1="16" y1="2" x2="16" y2="6"></line>
+                  <line x1="8" y1="2" x2="8" y2="6"></line>
+                  <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                Jan 2026 – Present
+              </span>
+              <span class="timeline-meta-row">
+                <svg class="timeline-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                  <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                Hanoi, Vietnam
+              </span>
+            </div>
+            <div class="timeline-detail">
+              <div>
+                <h3 class="card-title">Full-stack Developer</h3>
+                <p class="timeline-company">NextU · Next Universe &amp; NextStay</p>
+              </div>
+              <ul class="timeline-points">
+                <li>
+                  <strong>NextU (nextu.vn):</strong> Initially built responsive Next.js interfaces, refactored C# / ASP.NET APIs with SQL Server, and managed production deployments; later led the full V2 system redesign to support the new membership-driven co-living business model, unifying chain-wide operations, room bookings, service plans, events, and partner distribution.
+                </li>
+                <li>
+                  <strong>NextStay (nextstay.vn):</strong> Initially developed the rental discovery platform and later re-architected it into a V2 multi-brand rental marketplace serving both independent agent leads and verified partner brands, with map-based discovery, online booking, and automated commission settlement.
+                </li>
+              </ul>
+              <ul class="tag-list">
+                <li class="tag">Next.js</li>
+                <li class="tag">TypeScript</li>
+                <li class="tag">Express.js</li>
+                <li class="tag">C# / ASP.NET</li>
+                <li class="tag">MySQL</li>
+                <li class="tag">SQL Server</li>
+                <li class="tag">RabbitMQ</li>
+                <li class="tag">Redis / BullMQ</li>
+                <li class="tag">Docker</li>
+                <li class="tag">Nginx</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="projects" aria-labelledby="projects-heading">
+      <div class="container section-grid">
+        <div class="section-header">
+          <span class="section-label">02</span>
+          <h2 class="section-title" id="projects-heading">Featured Projects</h2>
+        </div>
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-body">
+              <span class="section-label">Production · Team of 2</span>
+              <h3 class="card-title">NextU Ecosystem</h3>
+              <p class="card-desc">
+                Dual-platform co-living and rental discovery ecosystem running Next Universe (ASP.NET / SQL Server) and NextStay (Express.js / MySQL) with Next.js frontends.
+              </p>
+            </div>
+            <div class="card-footer">
+              <ul class="tag-list">
+                <li class="tag">Next.js</li>
+                <li class="tag">ASP.NET</li>
+                <li class="tag">Express.js</li>
+              </ul>
+              <div class="card-links">
+                <button class="text-link" type="button" data-case-open="nextu">Details</button>
+                <a class="text-link" href="https://nextu.vn/" target="_blank" rel="noopener noreferrer">nextu.vn</a>
+                <a class="text-link" href="https://nextstay.vn/" target="_blank" rel="noopener noreferrer">nextstay.vn</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-body">
+              <span class="section-label">Personal · 3 Repos</span>
+              <h3 class="card-title">Online Video Learning (Tyhh)</h3>
+              <p class="card-desc">
+                LMS platform supporting course/schedule management, role-based access control (JWT &amp; OAuth), WebSocket real-time updates, and an interactive chemical virtual lab.
+              </p>
+            </div>
+            <div class="card-footer">
+              <ul class="tag-list">
+                <li class="tag">React / Next.js</li>
+                <li class="tag">Express.js</li>
+                <li class="tag">WebSocket</li>
+              </ul>
+              <div class="card-links">
+                <button class="text-link" type="button" data-case-open="tyhh">Details</button>
+                <a class="text-link" href="https://github.com/MikMiik" target="_blank" rel="noopener noreferrer">GitHub</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-body">
+              <span class="section-label">Personal · 2 Repos</span>
+              <h3 class="card-title">LOL Matrix</h3>
+              <p class="card-desc">
+                League of Legends matchup-lookup platform with automated Data Dragon sync scripts, cookie-based JWT auth, and community build recommendations.
+              </p>
+            </div>
+            <div class="card-footer">
+              <ul class="tag-list">
+                <li class="tag">Next.js</li>
+                <li class="tag">Sequelize</li>
+                <li class="tag">MySQL</li>
+              </ul>
+              <div class="card-links">
+                <button class="text-link" type="button" data-case-open="lolmatrix">Details</button>
+                <a class="text-link" href="https://github.com/MikMiik" target="_blank" rel="noopener noreferrer">GitHub</a>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="skills" aria-labelledby="skills-heading">
+      <div class="container">
+        <div class="skills-header">
+          <span class="section-label">03 / Capabilities</span>
+          <h2 class="section-title" id="skills-heading">Technical Skills</h2>
+          <p class="skills-subtitle">
+            Core technologies applied across production web applications, backend services, and server operations.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="skill-card">
+            <div class="skill-card-head">
+              <svg class="skill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <polyline points="16 18 22 12 16 6"></polyline>
+                <polyline points="8 6 2 12 8 18"></polyline>
+              </svg>
+              <h3 class="skill-card-title">Programming Languages</h3>
+            </div>
+            <ul class="skill-pills">
+              <li class="skill-pill">JavaScript</li>
+              <li class="skill-pill">TypeScript</li>
+              <li class="skill-pill">C#</li>
+              <li class="skill-pill">SQL</li>
+            </ul>
+          </article>
+
+          <article class="skill-card">
+            <div class="skill-card-head">
+              <svg class="skill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+              </svg>
+              <h3 class="skill-card-title">Frontend &amp; UI</h3>
+            </div>
+            <ul class="skill-pills">
+              <li class="skill-pill">React</li>
+              <li class="skill-pill">Next.js</li>
+              <li class="skill-pill">Tailwind CSS</li>
+              <li class="skill-pill">MUI</li>
+              <li class="skill-pill">Redux</li>
+              <li class="skill-pill">Zustand</li>
+              <li class="skill-pill">SCSS</li>
+              <li class="skill-pill">EJS</li>
+            </ul>
+          </article>
+
+          <article class="skill-card">
+            <div class="skill-card-head">
+              <svg class="skill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="7" rx="1"></rect>
+                <rect x="2" y="14" width="20" height="7" rx="1"></rect>
+                <line x1="6" y1="6.5" x2="6.01" y2="6.5"></line>
+                <line x1="6" y1="17.5" x2="6.01" y2="17.5"></line>
+              </svg>
+              <h3 class="skill-card-title">Backend &amp; Realtime</h3>
+            </div>
+            <ul class="skill-pills">
+              <li class="skill-pill">Express.js</li>
+              <li class="skill-pill">ASP.NET</li>
+              <li class="skill-pill">RESTful APIs</li>
+              <li class="skill-pill">WebSocket</li>
+              <li class="skill-pill">JWT</li>
+              <li class="skill-pill">OAuth</li>
+            </ul>
+          </article>
+
+          <article class="skill-card">
+            <div class="skill-card-head">
+              <svg class="skill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+              </svg>
+              <h3 class="skill-card-title">Databases &amp; ORMs</h3>
+            </div>
+            <ul class="skill-pills">
+              <li class="skill-pill">MySQL</li>
+              <li class="skill-pill">SQL Server</li>
+              <li class="skill-pill">MariaDB</li>
+              <li class="skill-pill">Redis</li>
+              <li class="skill-pill">Sequelize</li>
+              <li class="skill-pill">Prisma</li>
+            </ul>
+          </article>
+
+          <article class="skill-card">
+            <div class="skill-card-head">
+              <svg class="skill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+              <h3 class="skill-card-title">DevOps &amp; Infrastructure</h3>
+            </div>
+            <ul class="skill-pills">
+              <li class="skill-pill">Docker</li>
+              <li class="skill-pill">VPS (Nginx)</li>
+              <li class="skill-pill">Git</li>
+            </ul>
+          </article>
+
+          <article class="skill-card">
+            <div class="skill-card-head">
+              <svg class="skill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+              </svg>
+              <h3 class="skill-card-title">Messaging &amp; Automation</h3>
+            </div>
+            <ul class="skill-pills">
+              <li class="skill-pill">Kafka</li>
+              <li class="skill-pill">RabbitMQ</li>
+              <li class="skill-pill">Puppeteer</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="blog" aria-labelledby="blog-heading">
+      <div class="container section-grid">
+        <div class="section-header">
+          <span class="section-label">04</span>
+          <h2 class="section-title" id="blog-heading">Blog</h2>
+        </div>
+        <div>
+          <div class="filter-bar" role="group" aria-label="Filter posts">
+            <button class="filter-btn" type="button" data-filter="all" aria-pressed="true">All</button>
+            <button class="filter-btn" type="button" data-filter="work" aria-pressed="false">Experience</button>
+            <button class="filter-btn" type="button" data-filter="learning" aria-pressed="false">Learning</button>
+          </div>
+          <div class="post-list">
+            <article class="post-item" data-category="work">
+              <time class="section-label" datetime="2026">2026</time>
+              <a class="post-trigger" href="./post.html?slug=nextu-v2-system-design">
+                NextU V2 — System Analysis &amp; Design (PDF)
+              </a>
+              <span class="section-label" data-post-category>Experience</span>
+            </article>
+            <article class="post-item" data-category="work">
+              <time class="section-label" datetime="2026">2026</time>
+              <a class="post-trigger" href="./post.html?slug=nextstay-v2-system-design">
+                NextStay V2 — System Analysis &amp; Design (PDF)
+              </a>
+              <span class="section-label" data-post-category>Experience</span>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="contact" aria-labelledby="contact-heading">
+      <div class="container section-grid">
+        <div class="section-header">
+          <span class="section-label">05</span>
+          <h2 class="section-title" id="contact-heading">Contact</h2>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="mailto:minhphamf8@gmail.com">Email</a>
+          <a class="btn btn-secondary" href="https://www.linkedin.com/in/minh-ph%E1%BA%A1m-366001432/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+          <a class="btn btn-secondary" href="https://github.com/MikMiik" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="btn btn-secondary" href="tel:+84936532430">+84 936 532 430</a>
+          <a class="btn btn-secondary" href="https://zalo.me/84934640163" target="_blank" rel="noopener noreferrer">Zalo</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="section-label">Pham Van Minh · Hanoi</span>
+      <span class="section-label">Portfolio</span>
+    </div>
+  </footer>
+
+  <dialog class="article-dialog" aria-labelledby="dialog-title" data-article-dialog>
+    <div class="dialog-header">
+      <div>
+        <span class="section-label" data-dialog-meta></span>
+        <h2 class="card-title" id="dialog-title" data-dialog-title></h2>
+      </div>
+      <button class="theme-toggle" type="button" data-dialog-close>Close</button>
+    </div>
+    <div class="dialog-body" data-dialog-body></div>
+  </dialog>
+</body>
+</html>

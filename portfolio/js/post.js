@@ -32,14 +32,21 @@ function initNavigation() {
 }
 
 function appendFormattedText(parent, text) {
-  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|(?<!\w)_[^_]+_(?!\w))/g;
   const parts = text.split(tokenRegex);
   parts.forEach((part) => {
     if (!part) return;
     if (part.startsWith('**') && part.endsWith('**')) {
-      parent.append(createEl('strong', '', part.slice(2, -2)));
+      const strong = createEl('strong');
+      appendFormattedText(strong, part.slice(2, -2));
+      parent.append(strong);
     } else if (part.startsWith('`') && part.endsWith('`')) {
       parent.append(createEl('code', '', part.slice(1, -1)));
+    } else if (
+      (part.startsWith('*') && part.endsWith('*')) ||
+      (part.startsWith('_') && part.endsWith('_'))
+    ) {
+      parent.append(createEl('em', '', part.slice(1, -1)));
     } else {
       parent.append(document.createTextNode(part));
     }
@@ -113,14 +120,53 @@ function renderStructuredArticle(container, post) {
         appendFormattedText(note, block.text);
         secEl.append(note);
       } else if (block.type === 'ul' || block.type === 'ol') {
-        const list = createEl('ul', `article-list article-list--${block.type}`);
-        const listEl = block.type === 'ol' ? createEl('ol', 'article-list article-list--ol') : list;
+        const listEl = createEl(
+          block.type === 'ol' ? 'ol' : 'ul',
+          `article-list article-list--${block.type}`
+        );
         block.items?.forEach((item) => {
           const li = createEl('li');
-          appendFormattedText(li, item);
+          if (typeof item === 'string') {
+            appendFormattedText(li, item);
+          } else {
+            appendFormattedText(li, item.text);
+            if (item.subItems?.length) {
+              const subList = createEl('ul', 'article-sublist');
+              item.subItems.forEach((sub) => {
+                const subLi = createEl('li');
+                appendFormattedText(subLi, sub);
+                subList.append(subLi);
+              });
+              li.append(subList);
+            }
+          }
           listEl.append(li);
         });
         secEl.append(listEl);
+      } else if (block.type === 'table') {
+        const wrap = createEl('div', 'article-table-wrap');
+        const table = createEl('table', 'article-table');
+        const thead = createEl('thead');
+        const headRow = createEl('tr');
+        block.headers?.forEach((h) => {
+          const th = createEl('th');
+          appendFormattedText(th, h);
+          headRow.append(th);
+        });
+        thead.append(headRow);
+        const tbody = createEl('tbody');
+        block.rows?.forEach((row) => {
+          const tr = createEl('tr');
+          row.forEach((cell) => {
+            const td = createEl('td');
+            appendFormattedText(td, cell);
+            tr.append(td);
+          });
+          tbody.append(tr);
+        });
+        table.append(thead, tbody);
+        wrap.append(table);
+        secEl.append(wrap);
       } else if (block.type === 'code') {
         const pre = createEl('pre', 'article-pre');
         const code = createEl('code', '', block.content);

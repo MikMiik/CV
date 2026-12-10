@@ -500,6 +500,231 @@ sudo sshd -t && sudo systemctl restart ssh`
       }
     ]
   },
+  'sse-protocol-and-buffering': {
+    slug: 'sse-protocol-and-buffering',
+    category: 'Learning',
+    date: 'Dec 2026',
+    title: 'SSE Protocol and Buffering Mechanisms',
+    tags: ['SSE', 'Networking', 'Nginx', 'TCP'],
+    sections: [
+      {
+        heading: '1. SSE Protocol (Server-Sent Events)',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Nature:** A unidirectional data transmission protocol from Server to Client, operating over standard HTTP with `Content-Type: text/event-stream`.',
+              {
+                text: '**Operating Principle:**',
+                subItems: [
+                  'Unlike the traditional Request–Response model (which returns all data at once and then closes the connection), the Client opens a single HTTP connection and keeps it open continuously (`keep-alive`).',
+                  'Because the total payload size (`Content-Length`) cannot be determined in advance, HTTP uses **`Transfer-Encoding: chunked`**, allowing data to be split into chunks and sent sequentially in real time.',
+                  'Each event is typically very small (only a few dozen bytes) and ends with two newline characters (`\\n\\n`) so the browser (`EventSource`) can accurately separate packet boundaries.'
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        heading: '2. Buffering Mechanism',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Nature:** A mechanism in which intermediaries (Nginx, Cloudflare, API Gateway) temporarily hold data in a RAM buffer instead of forwarding it immediately.',
+              {
+                text: '**Technical Basis (Why It Exists):**',
+                subItems: [
+                  'Every network transmission incurs fixed overhead for TCP/IP header encapsulation and system call execution. Therefore, sending 100 packets of 10 bytes consumes far more CPU and bandwidth than sending 1 packet of 1,000 bytes.',
+                  'Consequently, reverse proxies define a default buffer threshold (typically `4KB` or `8KB`). The proxy holds data from the upstream (Backend Service) until the **buffer is full** or the **upstream closes the connection**, and only then flushes everything to the client at once.'
+                ]
+              },
+              '**Conflict with SSE:** Because SSE packets are only a few dozen bytes, they easily get stuck in the buffer for tens of seconds waiting to "fill up," completely breaking real-time delivery.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '3. Compression Mechanism (Gzip / Brotli)',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Nature:** An algorithm that reduces network payload size by finding repeated character sequences and replacing them with shorter tokens.',
+              {
+                text: '**Technical Basis:**',
+                subItems: [
+                  'Compression algorithms (such as LZ77 in Gzip) **require a sufficiently large block of data** (compression window/block) to analyze repetition. Compressing isolated 10-byte fragments can actually produce output larger than the original data.',
+                  'Based on this principle, compression middleware (such as `compression` in Express) automatically **blocks the data stream**, accumulating small chunks in an internal buffer until the block threshold is reached before compressing and flushing.',
+                  'Compression can be executed at both the reverse proxy layer and the server layer.'
+                ]
+              },
+              '**Conflict with SSE:** Data compression unintentionally introduces a hidden buffering layer at the application level, stalling the SSE event stream.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '4. Network-Layer Packet Delay (Nagle\'s Algorithm in TCP)',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Nature:** A default optimization mechanism at the operating system\'s transport layer (TCP).',
+              {
+                text: '**Technical Basis:**',
+                subItems: [
+                  'Every TCP/IP packet carries at least **40 bytes of headers** (20 bytes IP and 20 bytes TCP). If an application sends only 1 byte of data, bandwidth overhead reaches 97.5% (the *Tinygram problem*).',
+                  'To address this, Nagle\'s algorithm dictates that when a small packet appears, TCP **holds it in the network interface buffer for roughly 40ms–200ms** to coalesce additional data into a larger TCP segment before transmitting.'
+                ]
+              },
+              '**Conflict with SSE:** This mechanism adds millisecond-level latency to every real-time event pushed to the client.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '5. Forcing Immediate Flow (Flushing & No-Delay)',
+        blocks: [
+          {
+            type: 'p',
+            text: 'This is a set of techniques to eliminate all queues and buffers at every layer, allowing data to flow straight from application code to the network interface immediately:'
+          },
+          {
+            type: 'ol',
+            items: [
+              {
+                text: '**Application Layer (Node.js / Express):**',
+                subItems: [
+                  '`res.flushHeaders()`: Forces the server to send HTTP Response Headers to the client immediately without waiting for the first data chunk (allowing frontend `EventSource` to transition straight to the `OPEN` state).',
+                  '`res.write(chunk)`: Writes and pushes each data chunk directly to the output stream instead of waiting until `res.end()` is called.'
+                ]
+              },
+              {
+                text: '**Reverse Proxy Layer (Nginx / Gateway):**',
+                subItems: [
+                  'Attach `X-Accel-Buffering: no`: Standard directive instructing Nginx to disable `proxy_buffering` for that specific request, ensuring every received byte is forwarded immediately.',
+                  'Attach `Cache-Control: no-cache, no-transform`: Prevents intermediate proxies (such as Cloudflare) from caching or re-compressing the stream.'
+                ]
+              },
+              {
+                text: '**OS / TCP Layer:**',
+                subItems: [
+                  '`socket.setNoDelay(true)`: Disables Nagle\'s algorithm, forcing the network interface to transmit TCP packets immediately even when sending just 1 byte.'
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        heading: '6. Summary: How `disableSseBuffering: true` Works',
+        blocks: [
+          {
+            type: 'p',
+            text: 'When this configuration flag is enabled for `/api/v1/payments` and `/api/v1/webhooks` routes, the API Gateway applies 4 coordinated actions to clear the data path from Backend to Client:'
+          },
+          {
+            type: 'ol',
+            items: [
+              '**Disable compression:** Skip Gzip/Brotli middleware and strip the `Accept-Encoding` header to prevent block accumulation.',
+              '**Disable proxy buffering:** Attach `X-Accel-Buffering: no` and `no-transform` so Nginx/CDN forwards every byte immediately.',
+              '**Force stream flushing:** Call `flushHeaders()` as soon as the connection is established and pipe each chunk directly from upstream to downstream.',
+              '**Disable TCP delay:** Set `setNoDelay(true)` on the socket to eliminate Nagle\'s algorithm coalescing latency.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: 'Comparison & Resource Trade-offs',
+        blocks: [
+          {
+            type: 'p',
+            text: 'All three mechanisms (Buffering, Compression, and Nagle\'s algorithm) share the same core principle of **batching/coalescing small data fragments into a larger block** before transmission to save bandwidth and reduce processing overhead; they differ only in **execution layer** and **trigger threshold**:'
+          },
+          {
+            type: 'table',
+            headers: ['Mechanism', 'Execution Layer', 'Batching Threshold (When does it flush?)'],
+            rows: [
+              [
+                '**2. Buffering**',
+                'Reverse Proxy / Gateway (HTTP)',
+                'Waits until the configured RAM buffer is full (typically 4KB – 8KB) or the connection closes.'
+              ],
+              [
+                '**3. Compression**',
+                'Application (Node.js) or Proxy',
+                'Waits for enough data to fill the compression window/block so the algorithm can find repeated sequences.'
+              ],
+              [
+                '**4. Nagle\'s Algorithm**',
+                'OS Kernel / NIC (TCP)',
+                'Waits until the segment reaches Maximum Segment Size (MSS) or until a client ACK packet arrives.'
+              ]
+            ]
+          },
+          {
+            type: 'p',
+            text: 'Although these mechanisms optimize data transfer resources, they directly conflict with SSE. This means that to use SSE, the system must accept the trade-off of higher transmission resource overhead.'
+          },
+          { type: 'h3', text: 'Why This Trade-off Remains Viable' },
+          {
+            type: 'p',
+            text: 'Even though SSE has a higher per-byte overhead, **total data volume is very small**. SSE is used only for discrete, low-frequency event messages (such as payment success notifications), rather than high-volume or continuous streams like video.'
+          }
+        ]
+      }
+    ]
+  },
+  'transactional-outbox-pattern': {
+    slug: 'transactional-outbox-pattern',
+    category: 'Learning',
+    date: 'Dec 2026',
+    title: 'Transactional Outbox Pattern',
+    tags: ['Microservices', 'Kafka', 'Database', 'Architecture'],
+    sections: [
+      {
+        heading: '1. The "Dual-write" Problem',
+        blocks: [
+          {
+            type: 'p',
+            text: 'When a microservice needs to update a database and simultaneously publish an event to a messaging system such as *Apache Kafka*, it cannot execute a single unified transaction across both systems. If one system succeeds while the other fails, the data becomes out of sync.'
+          }
+        ]
+      },
+      {
+        heading: '2. Solution: Transactional Outbox Pattern',
+        blocks: [
+          {
+            type: 'p',
+            text: 'To solve this, instead of writing to both places simultaneously, we move the transactional logic into the database:'
+          },
+          {
+            type: 'ul',
+            items: [
+              '**Step 1:** When updating data in the database, the microservice simultaneously writes the event into an **Outbox Table** within the same database transaction. Because both writes live in the same database, atomicity is guaranteed: either both are saved, or neither is.',
+              '**Step 2:** A separate process (such as a *Kafka connector* or *Change Data Capture*) **asynchronously** monitors this Outbox table, picks up new events, and publishes them to *Apache Kafka*.',
+              '**Step 3:** Once published successfully, the event is deleted from the Outbox table.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '3. Pros and Cons',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Advantage:** Guarantees consistency between database state and events in *Kafka*, ensuring no events are lost.',
+              '**Delivery Guarantee:** Provides **at-least-once delivery**. This means every event is guaranteed to reach *Kafka*, though duplicates may occasionally occur due to retries during network failures.',
+              '**Challenge:** Under high traffic, the Outbox table can put pressure on system resources, especially if the database handles row deletions inefficiently (creating many "tombstones"). Proper configuration is required to manage this table effectively.'
+            ]
+          }
+        ]
+      }
+    ]
+  },
   'vps-deployment-workflow': {
     slug: 'vps-deployment-workflow',
     category: 'Learning',

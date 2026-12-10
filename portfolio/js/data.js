@@ -45,7 +45,7 @@ export const CASE_STUDIES = {
     ]
   },
   lolmatrix: {
-    meta: 'Personal · AI-Assisted · 2 Repos · Data Sync & Matrix',
+    meta: 'Personal · AI-Assisted · Last commit: May 7, 2026 · 2 Repos',
     title: 'League of Legends Matrix (LOL Matrix)',
     problem:
       'Full-stack matchup-lookup platform designed to guide new League of Legends players through interactive champion matchup matrices and community-shared build recommendations.',

@@ -108,6 +108,452 @@ export const CASE_STUDIES = {
 };
 
 export const BLOG_POSTS = {
+  'journey-of-a-request': {
+    slug: 'journey-of-a-request',
+    category: 'Learning',
+    date: 'Dec 13, 2026',
+    title: 'Journey of a Request: From Browser to Database',
+    tags: ['Networking', 'Cloud VPC', 'Architecture', 'Security'],
+    sections: [
+      {
+        heading: 'Overview Flow Diagram',
+        blocks: [
+          {
+            type: 'code',
+            content: `[PUBLIC INTERNET]
+(1) Client ──▶ (2) DNS ──▶ (3) Edge / CDN (WAF, DDoS, Cache, TLS)
+                                  │
+                                  ▼
+[INSIDE VPC - PRIVATE CLOUD NETWORK]
+                     (4) Internet Gateway (IGW)
+                                  │
+                                  ▼
+                  (5) NACL (Subnet-level Firewall)
+                                  │
+      ┌───────────────────────────┴───────────────────────────┐
+      ▼ [PUBLIC SUBNET]                                       │
+(6) Load Balancer (L4 / L7)                                   │
+      │                                                       │
+      ▼                                                       │
+(7) Security Group (Instance-level Firewall)                  │
+      │                                                       │
+      ▼ [PRIVATE SUBNET - APP LAYER]                          │
+(8) API Gateway / Reverse Proxy (Nginx) / Ingress (K8s)       │
+      │                                                       │
+      ▼                                                       │
+(9) Web Server (Kestrel, Tomcat, Gunicorn, Node...)           │
+      │                                                       │
+      ▼                                                       │
+(10) Middleware (Logging, Exception, AuthN, AuthZ)            │
+      │                                                       │
+      ▼                                                       │
+(11) Filter (Validation, Model Binding)                       │
+      │                                                       │
+      ▼                                                       │
+(12) Controller (Business Logic)                              │
+      │                                                       │
+      ▼ [PRIVATE SUBNET - DATA LAYER]                         │
+(13) Database (PostgreSQL, MySQL...) & Cache (Redis)`
+          }
+        ]
+      },
+      {
+        heading: 'Details of the 13 Request Stages',
+        blocks: [
+          { type: 'h3', text: 'Part 1: Public Internet (Client Side & Edge Layer)' },
+          { type: 'p', text: '**Stage 1: Client (Browser / Mobile App)**' },
+          {
+            type: 'ul',
+            items: [
+              '**Role:** Initiates and sends the request (e.g., `GET /api/don-hang`, `Host: shop.vn`, `Accept: application/json`).',
+              '**Security:** Uses **HTTPS** to encrypt data in transit and prevent eavesdropping (Man-in-the-Middle).'
+            ]
+          },
+          { type: 'p', text: '**Stage 2: DNS (Domain Name System)**' },
+          {
+            type: 'ul',
+            items: [
+              '**Role:** Acts like a phone book, resolving a human-readable domain (`shop.vn`) into an IP address (`203.0.113.10`).',
+              '**Scaling (Large Systems):** Uses **GeoDNS** or **Anycast Routing** to automatically return the IP address of the server geographically closest to the user (e.g., routing users in Vietnam to a Singapore server instead of the US) to reduce latency.'
+            ]
+          },
+          { type: 'p', text: '**Stage 3: Edge / CDN (Content Delivery Network)**' },
+          {
+            type: 'callout',
+            title: '**Explanation: Are Edge and CDN the same thing?**',
+            paragraphs: ['**Not exactly the same, but they work hand in hand.**'],
+            items: [
+              '**Edge:** Refers to the **location** of servers distributed as close to users as possible (rather than centralized in a single origin data center).',
+              '**CDN:** Refers to the **service/network** running on those Edge servers. Originally used only to cache images, videos, JS/CSS for faster loading, providers like Cloudflare and AWS CloudFront now run security checks and edge code there as well—so in practice it is commonly referred to together as the **Edge / CDN** layer.'
+            ]
+          },
+          { type: 'p', text: 'Key responsibilities performed here:' },
+          {
+            type: 'ul',
+            items: [
+              '**DDoS Protection:** Absorbs and blocks massive waves of junk traffic before they ever reach core infrastructure.',
+              '**WAF (Web Application Firewall):** Detects and blocks malicious payloads such as SQL Injection (`\' OR 1=1 --`) and XSS.',
+              '**Bot Management:** Scores and classifies traffic between real users and automated bots (e.g., high bot score → block or show CAPTCHA).',
+              '**TLS Termination:** Decrypts HTTPS right at the edge so request contents can be inspected while offloading CPU work from internal servers.',
+              '**Static File Caching:** Serves images, CSS, JS, and HTML directly from edge caches near the user without hitting the origin server.'
+            ]
+          },
+          { type: 'h3', text: 'Part 2: Inside VPC (Virtual Private Cloud)' },
+          {
+            type: 'callout',
+            title: '**Explanation: What is a VPC? If using a VPS (without Cloud), is there a private network?**',
+            items: [
+              '**VPC (Virtual Private Cloud):** Imagine renting space inside a huge apartment building (AWS, Google Cloud, Azure). A VPC is your **enclosed apartment with walls and a private LAN** inside it (e.g., internal CIDR `10.0.0.0/16`). All your servers and databases communicate over private IPs, completely isolated from neighbors.',
+              {
+                text: '**What if you use a VPS?**',
+                subItems: [
+                  'With a **single standalone VPS** (Viettel, Vultr, DigitalOcean...), it usually connects directly to the Internet with one Public IP. You do not need a complex VPC—protect it directly with a host firewall (`UFW`, `iptables`) and run Nginx + App + DB on the same machine (with the DB listening only on `127.0.0.1`).',
+                  'With **multiple VPS instances** separating App and DB: most modern VPS providers (DigitalOcean, Hetzner, Vultr...) offer free **Private Network / VPC** features to link VPSs via private IPs, or you can build a virtual private mesh using a VPN such as **WireGuard** or **Tailscale**.'
+                ]
+              }
+            ]
+          },
+          { type: 'p', text: '**Stage 4: Internet Gateway (IGW)**' },
+          {
+            type: 'ul',
+            items: [
+              '**Role:** Acts as the **"single gateway"** between your private VPC and the public Internet. Without an attached Internet Gateway, all servers inside the VPC are completely isolated—unable to receive inbound requests or reach the Internet.',
+              '**Real-world Cloud Configuration:** An IGW itself has no IP and requires no bandwidth sizing (Cloud scales it automatically). You wire it through **two tables** in the cloud console (e.g., AWS VPC Console):'
+            ]
+          },
+          { type: 'p', text: '**Step 1: Create an IGW and Attach it to the VPC** *(1 VPC can attach at most 1 IGW)*' },
+          {
+            type: 'table',
+            headers: ['Internet Gateway ID', 'Name', 'State', 'VPC ID'],
+            rows: [['`igw-0a1b2c3d4e`', '`shop-prod-igw`', '**Attached**', '`vpc-0987654321` (`10.0.0.0/16`)']]
+          },
+          {
+            type: 'p',
+            text: '**Step 2: Declare routes in the Route Table** — Attaching an IGW is not enough; you must specify **which Subnet** can route through it by adding rules to the Public Subnet\'s **Route Table**:'
+          },
+          {
+            type: 'table',
+            headers: ['Destination', 'Target', 'Meaning'],
+            rows: [
+              ['`10.0.0.0/16`', '`local`', 'Traffic destined for machines **inside the same VPC** stays internal.'],
+              ['`0.0.0.0/0`', '`igw-0a1b2c3d4e`', '**All other traffic** (to/from the Internet) routes through this IGW.']
+            ]
+          },
+          {
+            type: 'ul',
+            items: [
+              '**Under the hood (1:1 NAT):** When an Internet packet arrives at a Load Balancer/Server Public IP (e.g., `203.0.113.7`), the IGW automatically maps (1-to-1 NAT) it to the corresponding Private IP inside the VPC (e.g., `10.0.1.50`) and vice versa on the response.'
+            ]
+          },
+          { type: 'p', text: '**Stage 5: NACL (Network Access Control List) & Subnet Segmentation**' },
+          {
+            type: 'callout',
+            title: '**Explanation: What are Subnet, Public Subnet, and Private Subnet?**',
+            paragraphs: ['Inside your large **VPC** apartment (`10.0.0.0/16`), you divide space into "rooms" called **Subnets**:'],
+            items: [
+              '**Public Subnet (Living Room):** A subnet whose **Route Table points `0.0.0.0/0` to an Internet Gateway** (as in Stage 4). Machines here receive Public IPs so the **Internet can reach them directly** (typically only Load Balancers or a Bastion Host).',
+              '**Private Subnet (Bedroom / Vault):** A subnet whose Route Table **does NOT point to an Internet Gateway**. The Internet cannot see or call into it (used to hide App Servers, API Gateways, and Databases). *(Note: If a machine in a Private Subnet needs outbound Internet access for OS updates, it routes through a **NAT Gateway** placed in the Public Subnet.)*'
+            ]
+          },
+          {
+            type: 'p',
+            text: '**What does a Subnet-level Firewall (NACL) look like?** It is an ordered list of numbered rules (lowest to highest) applied to all inbound/outbound subnet traffic. The system evaluates top-down and executes the first matching rule:'
+          },
+          {
+            type: 'table',
+            headers: ['Rule #', 'Protocol', 'Port', 'Source IP', 'Action'],
+            rows: [
+              ['**100**', 'TCP', '443 (HTTPS)', '`0.0.0.0/0` (Anywhere)', '**ALLOW**'],
+              ['**110**', 'ALL', 'ALL', '`198.51.100.5/32` (Attacker IP)', '**DENY**'],
+              ['**`*`** (Default)', 'ALL', 'ALL', '`0.0.0.0/0`', '**DENY** (Deny all)']
+            ]
+          },
+          {
+            type: 'ul',
+            items: [
+              '**Technical Characteristic:** NACLs are **Stateless**, meaning you must configure rules for **both Inbound and Outbound** traffic.'
+            ]
+          },
+          { type: 'p', text: '**Stage 6: Load Balancer**' },
+          {
+            type: 'ul',
+            items: [
+              '**Location:** Usually placed in the **Public Subnet**.',
+              '**Role:** Evenly distributes requests across backend servers and runs periodic **Health Checks** to automatically bypass unhealthy or hung instances.',
+              {
+                text: '**Classification by OSI Model:**',
+                subItems: [
+                  '**Layer 4 (Transport - NLB):** Sees only IP addresses and Ports (e.g., `203.0.113.7:443`). Extremely fast with minimal latency.',
+                  '**Layer 7 (Application - ALB):** Inspects HTTP content such as Path (`/api/don-hang`), Headers (`Authorization`), and Cookies for intelligent routing.'
+                ]
+              }
+            ]
+          },
+          { type: 'p', text: '**Stage 7: Security Group (SG)**' },
+          {
+            type: 'ul',
+            items: [
+              '**Role:** Firewall attached directly to **individual servers/resources** (Instance-level), unlike NACLs which protect an entire Subnet.',
+              '**Example Rule:** Allow inbound traffic only from the Load Balancer; any direct connection attempt from outside is blocked.',
+              '**Technical Characteristic:** Unlike NACLs, Security Groups are **Stateful**—if an inbound request is allowed, the outbound response is automatically permitted.'
+            ]
+          },
+          { type: 'h3', text: 'Part 3: Private Subnet — Application Layer' },
+          { type: 'p', text: '**Stage 8: API Gateway / Reverse Proxy / Ingress**' },
+          {
+            type: 'p',
+            text: 'From this stage onward, the entire system sits safely inside the **Private Subnet**. Depending on architecture, this component may be an **API Gateway** (Kong, AWS API Gateway), **Reverse Proxy** (Nginx, HAProxy), or **Ingress** (in Kubernetes).'
+          },
+          {
+            type: 'ul',
+            items: [
+              '**Routing:** A single entry point dispatching to multiple backend Microservices (e.g., `/api/don-hang` → Order Service; `/api/thanh-toan` → Payment Service).',
+              '**Global Rate Limiting:** Throttles API call frequency to prevent overload (exceeding threshold → returns HTTP `429 Too Many Requests`).',
+              '**Preliminary Token Verification:** Validates JWT/Token signatures (missing or invalid → returns HTTP `401 Unauthorized`).',
+              {
+                text: '**Resource Limits:**',
+                subItems: [
+                  'Body size limits (too large → returns HTTP `413 Payload Too Large`).',
+                  'Timeout limits (processing too long → returns HTTP `504 Gateway Timeout`).'
+                ]
+              }
+            ]
+          },
+          { type: 'p', text: '**Stage 9: Application Web Server**' },
+          {
+            type: 'ul',
+            items: [
+              '**Role:** Accepts HTTP connections from the Gateway/Proxy and parses packets into Request/Response objects for the language runtime.',
+              '**Examples:** Kestrel (C#/.NET), Tomcat/Netty (Java), Gunicorn/Uvicorn (Python), Node.js HTTP Server.'
+            ]
+          },
+          { type: 'p', text: '**Stage 10: Middleware (Pipeline)**' },
+          {
+            type: 'p',
+            text: 'Requests pass sequentially through a chain of processing layers (for example, in .NET `Program.cs`):'
+          },
+          {
+            type: 'ol',
+            items: [
+              '`ExceptionHandler`: **Must come first** to catch all exceptions thrown by downstream layers and return a standardized error format.',
+              '`HttpLogging`: Records request/response logs for debugging and monitoring.',
+              '`Authentication`: Verifies user identity (Who are you?).',
+              '`Authorization`: Performs basic role checks (Do you have the Admin/User role to call this API?).',
+              '`RateLimiter`: Enforces finer-grained rate limits (per User ID or subscription tier).'
+            ]
+          },
+          { type: 'p', text: '**Stage 11: Filter (Input Validation)**' },
+          {
+            type: 'ul',
+            items: [
+              '**Role:** Validates incoming payload integrity before entering business logic (e.g., `[ValidateModel]`, DTO Validation).',
+              '**Result:** If required fields are missing or malformed → immediately returns HTTP `400 Bad Request`.'
+            ]
+          },
+          { type: 'p', text: '**Stage 12: Controller (Business Logic)**' },
+          {
+            type: 'ul',
+            items: [
+              '**Role:** Receives sanitized data (e.g., `DonHangController.Tao()`) and invokes Service/Domain layers to execute complex business logic (inventory checks, pricing calculations, resource ownership checks...).'
+            ]
+          },
+          { type: 'h3', text: 'Part 4: Private Subnet — Data Layer' },
+          { type: 'p', text: '**Stage 13: Database & Cache (Redis)**' },
+          {
+            type: 'ul',
+            items: [
+              '**Location:** Placed in a **separate Private Subnet** (Database Subnet), completely isolated from external access.',
+              '**Role:** Persists durable data (PostgreSQL, MySQL, MongoDB...) and serves high-speed cached lookups (Redis). Only App-layer instances permitted in the Security Group may connect here.'
+            ]
+          },
+          {
+            type: 'image',
+            src: './assets/images/request-journey.jpg',
+            alt: 'Journey of a Request from Browser to Database diagram',
+            caption: 'Request Journey Diagram — Public Internet, VPC Subnets, App Layer & Data Layer'
+          }
+        ]
+      },
+      {
+        heading: 'Interview Tip: "Where Should You Block Requests?"',
+        blocks: [
+          {
+            type: 'p',
+            text: 'When interviewers ask this question, structure your answer around **Defense in Depth** with 3 key points:'
+          },
+          {
+            type: 'ol',
+            items: [
+              {
+                text: '**Block as early as possible (Fail Fast, Save Cost):**',
+                subItems: [
+                  'The deeper a junk request travels into the system (consuming bandwidth, CPU, RAM, DB connections), the more expensive it becomes to handle.',
+                  '**Practice:** Block DDoS, Bots, and SQL Injection right at **Edge / CDN**. Enforce global Rate Limits and oversized payload checks at the **API Gateway**.'
+                ]
+              },
+              {
+                text: '**Separate system authentication from business authorization:**',
+                subItems: [
+                  '**Middleware:** Used for identity verification (Authentication) and user-based Rate Limiting.',
+                  '**Code (Controller/Service):** Used to verify **business-level authorization** (e.g., *Is User A the owner of Order #123 allowed to cancel it?*).'
+                ]
+              },
+              {
+                text: '**Keep the Database strictly hidden:**',
+                subItems: [
+                  'Databases and Redis **must** reside inside a **dedicated Private Subnet** and never expose a Public IP. Allow internal connections only from the Application tier via Security Groups.'
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  'overview-of-csrf-and-xss': {
+    slug: 'overview-of-csrf-and-xss',
+    category: 'Learning',
+    date: 'Dec 13, 2026',
+    title: 'Overview of CSRF and XSS',
+    tags: ['Security', 'Web', 'CSRF', 'XSS'],
+    sections: [
+      {
+        heading: '1. CSRF (Cross-Site Request Forgery)',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Problem:** Exploits the browser\'s automatic attachment of cookies (containing login sessions) whenever a request is sent to a target domain. An attacker tricks a victim\'s browser into performing unauthorized actions on a site where the victim is already authenticated.',
+              '**Symptoms:** The browser silently fires state-changing requests (`POST`, `PUT`, `DELETE`) to the target system when the user visits an untrusted site or clicks a malicious link.',
+              '**Impact:** Executes actions on behalf of the victim under their own permissions (transferring funds, changing email/password, deleting data, granting admin roles) without needing their username or password.',
+              {
+                text: '**Mitigations:**',
+                subItems: [
+                  'Use **Double-Submit Cookie** or **Synchronizer Token** patterns (matching a token between a Cookie and the `X-CSRF-Token` header).',
+                  'Set cookie attributes `SameSite=Lax` or `Strict`.',
+                  'Validate `Origin` / `Referer` headers on the server and configure strict CORS policies.'
+                ]
+              }
+            ]
+          },
+          { type: 'h3', text: 'Step-by-Step CSRF Attack Flow' },
+          {
+            type: 'ol',
+            items: [
+              '**Legitimate Login:** The victim logs into `target.com`. The server issues an `accessToken` cookie, which the browser stores. The victim does not log out.',
+              '**Visiting an Untrusted Site:** In another tab, the victim clicks a link leading to `attacker.com`.',
+              '**Silent Request Triggered:** `attacker.com` automatically submits a hidden `<form>` or runs `fetch` sending `POST https://api.target.com/change-email` with the attacker\'s email.',
+              '**Browser Attaches Cookie Automatically:** Seeing a request to `target.com`, the browser automatically includes the stored `accessToken` cookie (unless blocked by `SameSite`).',
+              {
+                text: '**Outcome:**',
+                subItems: [
+                  '*Without CSRF protection:* The server sees a valid `accessToken` → updates the email successfully.',
+                  '*With Double-Submit Cookie:* `attacker.com` cannot read `target.com`\'s `csrfToken` cookie (due to Same-Origin Policy) and thus cannot attach a matching `X-CSRF-Token` header → the server returns `403 Forbidden`.'
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        heading: '2. XSS (Cross-Site Scripting)',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Problem:** The application fails to sanitize or encode input/output data, allowing an attacker to inject malicious JavaScript directly into a web page. The victim\'s browser trusts and executes that script as legitimate site code.',
+              '**Symptoms:** Unexpected JavaScript executes when a user opens a page (via URL parameters, search inputs, comments, or stored posts). Outbound requests leaking data to external domains or unexpected UI alterations may appear.',
+              {
+                text: '**Impact:**',
+                subItems: [
+                  'Steals sensitive browser data (`localStorage`, `sessionStorage`, and cookies lacking `HttpOnly`).',
+                  'Completely bypasses CSRF defenses (because the malicious script runs on the same origin, reads `csrfToken`, and makes valid API calls).',
+                  'Captures keystrokes (keylogging), redirects to phishing pages, or defaces the UI.'
+                ]
+              },
+              {
+                text: '**Mitigations:**',
+                subItems: [
+                  '**Output Encoding / Escaping:** Encode data before rendering to HTML (avoid `dangerouslySetInnerHTML` and `innerHTML`; use `DOMPurify` when HTML rendering is strictly required).',
+                  '**Content Security Policy (CSP):** Configure response headers restricting allowed script sources (`script-src \'self\'`).',
+                  'Set the `HttpOnly` flag on authentication cookies (`accessToken`, `refreshToken`) so JavaScript cannot read their raw values.'
+                ]
+              }
+            ]
+          },
+          { type: 'h3', text: 'Step-by-Step XSS Attack Flow' },
+          {
+            type: 'ol',
+            items: [
+              '**Script Injection:** An attacker posts a comment containing `<script>...</script>` on `target.com` (because the system fails to filter/escape input).',
+              '**Victim Opens Page:** The victim visits the page displaying that comment on `target.com`.',
+              '**Same-Origin Execution:** The victim\'s browser loads the page and executes the malicious `<script>` under `target.com`\'s own origin and privileges.',
+              {
+                text: '**Malicious Actions:**',
+                subItems: [
+                  '*Data Theft:* Reads `localStorage` or `document.cookie` (any cookie without `HttpOnly`) and silently exfiltrates them to `attacker.com`.',
+                  '*Bypassing CSRF:* Reads `csrfToken` from `document.cookie`, attaches it to `X-CSRF-Token`, and calls `fetch` to change the email or transfer funds. The server sees matching Cookie and Header → allows the request.'
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        heading: '3. CSRF vs XSS Comparison',
+        blocks: [
+          {
+            type: 'table',
+            headers: ['Criteria', 'CSRF', 'XSS'],
+            rows: [
+              [
+                '**Core Mechanism**',
+                'Exploits the **Server\'s** trust in the user\'s **Browser**.',
+                'Exploits the **Browser\'s** trust in the **Website (Server)**.'
+              ],
+              [
+                '**Attack Direction**',
+                'One-way (sends blind requests from an external site; cannot read responses).',
+                'Two-way (runs directly on the target site; can read/write DOM, data, and responses).'
+              ],
+              [
+                '**Requires Prior Auth?**',
+                '**Yes.** The victim must be logged in with an active session cookie.',
+                '**Not required.** Can target unauthenticated visitors (for phishing or script injection).'
+              ],
+              [
+                '**Where It Occurs**',
+                'In the victim\'s browser while visiting an **external malicious site** (`attacker.com`).',
+                'Directly on the **vulnerable website itself** (`target.com`).'
+              ],
+              [
+                '**Primary Goal**',
+                'Borrow the victim\'s privileges to perform **state-changing actions** on the server.',
+                'Execute arbitrary JavaScript to **steal data** and hijack user sessions.'
+              ],
+              [
+                '**Defenses**',
+                'CSRF Token (Double-Submit / Synchronizer), `SameSite` cookies, `Origin`/`Referer` checks.',
+                'Output escaping/sanitization, `CSP`, `HttpOnly` flag on sensitive cookies.'
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        heading: '4. Key Takeaways',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**XSS is more severe and breaks CSRF defenses:** If a site is vulnerable to XSS, all CSRF protections (such as Double-Submit Cookie) are neutralized because the injected script runs on the same origin and can read `csrfToken` to attach to headers.',
+              '**Defense in Depth:** Both layers (XSS protection + CSRF protection) must be implemented together because they address two distinct attack surfaces.'
+            ]
+          }
+        ]
+      }
+    ]
+  },
   'nextu-v2-system-design': {
     slug: 'nextu-v2-system-design',
     category: 'Experience',

@@ -167,6 +167,39 @@ function renderStructuredArticle(container, post) {
         table.append(thead, tbody);
         wrap.append(table);
         secEl.append(wrap);
+      } else if (block.type === 'image') {
+        const figure = createEl('figure', 'article-figure');
+        const img = createEl('img', 'article-img');
+        img.src = block.src;
+        img.alt = block.alt || '';
+        img.loading = 'lazy';
+        figure.append(img);
+        if (block.caption) {
+          figure.append(createEl('figcaption', 'article-figcaption', block.caption));
+        }
+        secEl.append(figure);
+      } else if (block.type === 'callout') {
+        const box = createEl('blockquote', 'article-callout');
+        if (block.title) {
+          const titleP = createEl('p');
+          appendFormattedText(titleP, block.title);
+          box.append(titleP);
+        }
+        block.paragraphs?.forEach((text) => {
+          const p = createEl('p');
+          appendFormattedText(p, text);
+          box.append(p);
+        });
+        if (block.items?.length) {
+          const ul = createEl('ul', 'article-list article-list--ul');
+          block.items.forEach((item) => {
+            const li = createEl('li');
+            appendFormattedText(li, item);
+            ul.append(li);
+          });
+          box.append(ul);
+        }
+        secEl.append(box);
       } else if (block.type === 'code') {
         const pre = createEl('pre', 'article-pre');
         const code = createEl('code', '', block.content);

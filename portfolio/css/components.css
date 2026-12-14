@@ -426,6 +426,16 @@
   border-color: var(--color-accent);
 }
 
+@media (min-width: 768px) {
+  .skill-card--wide {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
 .skill-card-head {
   display: flex;
   align-items: center;

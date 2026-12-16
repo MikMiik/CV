@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" width="100%" font-family="Inter, DejaVu Sans, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="75" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 1 · Vật lý</text>
+<text x="265" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 2 · Phân vùng</text>
+<text x="490" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 3 · LVM</text>
+<text x="705" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 4 · Mount</text>
+<line x1="165" y1="38" x2="165" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<line x1="365" y1="38" x2="365" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<line x1="615" y1="38" x2="615" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<rect x="10" y="50" width="130" height="190" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5" />
+<text x="75" y="140" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Ổ cứng</text>
+<text x="75" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">/dev/sda</text>
+<text x="75" y="178" text-anchor="middle" font-size="10.5" font-weight="400" fill="#475569">HDD/SSD thứ nhất</text>
+<rect x="10" y="330" width="130" height="80" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5" />
+<text x="75" y="356" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Ổ cứng</text>
+<text x="75" y="373" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">/dev/sdb</text>
+<text x="75" y="392" text-anchor="middle" font-size="10.5" font-weight="400" fill="#475569">ổ thứ hai</text>
+<rect x="190" y="50" width="150" height="80" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5" />
+<text x="265" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#075985">/dev/sda1</text>
+<text x="265" y="97" text-anchor="middle" font-size="10.5" font-weight="400" fill="#075985">phân vùng chuẩn</text>
+<text x="265" y="112" text-anchor="middle" font-size="10.5" font-weight="700" fill="#075985">KHÔNG qua LVM</text>
+<rect x="190" y="170" width="150" height="70" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5" />
+<text x="265" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">/dev/sda2</text>
+<text x="265" y="219" text-anchor="middle" font-size="10.5" font-weight="400" fill="#1e3a8a">Physical Volume (PV)</text>
+<rect x="190" y="335" width="150" height="70" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5" />
+<text x="265" y="365" text-anchor="middle" font-size="13" font-weight="700" fill="#115e59">/dev/sdb1</text>
+<text x="265" y="384" text-anchor="middle" font-size="10.5" font-weight="400" fill="#115e59">Physical Volume (PV)</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><line x1="140" y1="90" x2="188" y2="90"/><line x1="140" y1="205" x2="188" y2="205"/><line x1="140" y1="370" x2="188" y2="370"/></g>
+<rect x="390" y="150" width="200" height="346" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+<text x="490" y="175" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Volume Group (VG)</text>
+<text x="490" y="192" text-anchor="middle" font-size="10.5" font-weight="400" fill="#166534">"bể chứa" dung lượng chung</text>
+<rect x="398.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="413.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="429.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="444.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="460.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="475.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="491.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="506.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="522.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="537.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="553.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="568.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="398.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="413.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="429.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="444.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="460.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="475.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="491.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="506.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="522.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="537.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="553.0" y="222" width="13" height="13" fill="#fff" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2"/><rect x="568.5" y="222" width="13" height="13" fill="#fff" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2"/>
+<text x="490" y="256" text-anchor="middle" font-size="10.5" font-weight="600" fill="#166534">mỗi ô = 1 khối 4MB</text>
+<text x="490" y="270" text-anchor="middle" font-size="10.5" font-weight="400" fill="#166534">(Physical Extent)</text>
+<text x="490" y="288" text-anchor="middle" font-size="9.5" font-weight="400" fill="#1d4ed8">xanh dương: từ sda2</text>
+<text x="490" y="301" text-anchor="middle" font-size="9.5" font-weight="400" fill="#0f766e">xanh ngọc: từ sdb1 · ô trắng: trống</text>
+<rect x="400" y="316" width="180" height="60" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" />
+<text x="490" y="342" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">LV root · 50G</text>
+<text x="490" y="360" text-anchor="middle" font-size="10" font-weight="400" fill="#92400e">/dev/mapper/...-root</text>
+<rect x="400" y="392" width="180" height="60" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" />
+<text x="490" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">LV home · 150G</text>
+<text x="490" y="436" text-anchor="middle" font-size="10" font-weight="400" fill="#92400e">/dev/mapper/...-home</text>
+<text x="490" y="472" text-anchor="middle" font-size="10.5" font-weight="600" fill="#166534">LV = vách ngăn di động</text>
+<text x="490" y="486" text-anchor="middle" font-size="10" font-weight="400" fill="#166534">(dịch được khi cần mở rộng)</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><path d="M340,205 L365,205 L365,214 L388,214"/><path d="M340,370 L365,370 L365,228 L388,228"/></g>
+<path d="M340,90 L638,90" stroke="#0284c7" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<text x="490" y="80" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0369a1">đi thẳng, BIOS đọc được ngay</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><line x1="580" y1="346" x2="638" y2="346"/><line x1="580" y1="422" x2="638" y2="422"/></g>
+<rect x="640" y="50" width="130" height="80" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/boot</text>
+<text x="705" y="97" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">nhân + bộ nạp</text>
+<text x="705" y="112" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">khởi động</text>
+<rect x="640" y="316" width="130" height="60" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="342" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/</text>
+<text x="705" y="360" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">hệ điều hành</text>
+<rect x="640" y="392" width="130" height="60" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="418" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/home</text>
+<text x="705" y="436" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">dữ liệu người dùng</text>
+<rect x="10" y="510" width="760" height="42" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+<text x="390" y="528" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">Phân vùng chuẩn (/boot): đọc được ngay lúc bật nguồn</text>
+<text x="390" y="544" text-anchor="middle" font-size="11.5" font-weight="400" fill="#334155">Phần còn lại nằm trong LVM: cần Driver device-mapper ghép lại khi khởi động</text>
+</svg>

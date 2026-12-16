@@ -1,0 +1,729 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>Linux Storage Architecture, LVM and df -h</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
+<style>
+@page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: Inter, 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.55; color: #1e293b; }
+h1 { font-size: 22pt; line-height: 1.2; margin: 0 0 6mm; color: #0f172a; border-bottom: 3px solid #2563eb; padding-bottom: 3mm; }
+h2 { font-size: 15pt; margin: 7mm 0 3mm; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 1.5mm; break-after: avoid; }
+h3 { font-size: 12pt; margin: 6mm 0 2mm; color: #0f172a; break-after: avoid; }
+h4 { font-size: 10.5pt; margin: 4mm 0 1.5mm; color: #334155; break-after: avoid; }
+h1 code { font-size: inherit; background: none; color: inherit; padding: 0; white-space: nowrap; }
+p { margin: 0 0 2.5mm; }
+p:has(+ figure) { break-after: avoid; }
+h3:has(+ p) { break-after: avoid; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.1mm; }
+hr { border: 0; border-top: 1px solid #e2e8f0; margin: 6mm 0; }
+code { font-family: 'Liberation Mono', FreeMono, 'DejaVu Sans Mono', monospace; font-size: 8.4pt; background: #f1f5f9; padding: 0.3mm 1mm; border-radius: 1mm; color: #9a3412; }
+pre { line-height: 1.14; font-size: 6.8pt; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 2mm; padding: 2.5mm 3mm; margin: 2mm 0 4mm; break-inside: avoid; overflow: hidden; }
+pre code { background: none; padding: 0; color: #1e293b; font-size: 6.8pt; line-height: 1.12; white-space: pre; }
+pre.mermaid { background: #fff; border: 1px solid #e2e8f0; text-align: center; padding: 3mm; font-family: Inter, sans-serif; }
+pre.mermaid svg { max-width: 100% !important; height: auto; max-height: 150mm; }
+blockquote { margin: 3mm 0 4mm; padding: 2.5mm 4mm; background: #eff6ff; border-left: 3px solid #2563eb; border-radius: 0 2mm 2mm 0; break-inside: avoid; }
+blockquote p:last-child { margin-bottom: 0; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 8.6pt; line-height: 1.4; }
+th, td { border: 1px solid #cbd5e1; padding: 1.6mm 2mm; vertical-align: top; text-align: left; }
+th { background: #e0e7ff; color: #1e3a8a; }
+tr { break-inside: avoid; }
+figure.fig { margin: 3mm 0 5mm; break-inside: avoid; border: 1px solid #e2e8f0; border-radius: 2mm; padding: 3mm; background: #fff; }
+figure.fig svg, figure.fig img { width: 100%; height: auto; display: block; border-radius: 1mm; }
+pre.term { background: #1e1f22; border: 1px solid #334155; border-radius: 1.5mm; padding: 3mm 3.5mm; margin: 0; line-height: 1.24; }
+pre.term code { color: #e2e8f0; font-size: 6.35pt; line-height: 1.24; }
+figcaption { text-align: center; font-size: 8.6pt; color: #475569; margin-top: 2mm; }
+</style></head><body>
+<h1>Linux Storage Architecture, LVM and Reading the <code>df -h</code> Command</h1>
+<h2>Overview Map</h2>
+<p>This document follows the journey of data, from the physical disk to reading <code>df -h</code> and inspecting the full block-device tree with <code>lsblk -f</code>:</p>
+<pre class="mermaid">flowchart LR
+    P1[&quot;Part 1&lt;br/&gt;The 4 storage layers&lt;br/&gt;and the LVM mindset&quot;] --&gt; P2[&quot;Part 2&lt;br/&gt;The boot process&lt;br/&gt;(why a driver is needed)&quot;]
+    P2 --&gt; P3[&quot;Part 3&lt;br/&gt;Filesystem&lt;br/&gt;vs Mounted on&quot;]
+    P3 --&gt; P4[&quot;Part 4&lt;br/&gt;Reading df -h&lt;br/&gt;and the 4 filesystem groups&quot;]
+    P4 --&gt; P5[&quot;Part 5&lt;br/&gt;Hands-on:&lt;br/&gt;Server 1 vs Server 2&quot;]
+    P5 --&gt; P6[&quot;Part 6&lt;br/&gt;Inspecting block devices&lt;br/&gt;with lsblk -f &amp; FSTYPE&quot;]
+</pre>
+<hr />
+<h2>Part 1: The 4-Layer Storage Architecture and the LVM Mindset</h2>
+<h3>1.1. How is Linux different from Windows?</h3>
+<p>Windows manages storage with independent drive letters (<code>C:\</code>, <code>D:\</code>, <code>E:\</code>). Linux organizes all storage into <strong>one single directory tree</strong> starting at the root <code>/</code>. Every drive you want to use must be &quot;hung&quot; on a branch of this tree.</p>
+<pre><code>        WINDOWS                              LINUX
+  (many independent drives)             (one single tree)
+
+   C:\   ← hard disk 1                  /                  ← the only root
+   D:\   ← hard disk 2                  ├── boot           ← disk/partition A
+   E:\   ← USB stick                    ├── home           ← disk/partition B
+                                        └── mnt/usb        ← USB plugged in
+</code></pre>
+<h3>1.2. Data passes through 4 layers</h3>
+<p>For data to travel from the physical disk to the user, it has to pass through 4 management layers:</p>
+<pre class="mermaid">flowchart TB
+    T4[&quot;Layer 4: MOUNT POINT&lt;br/&gt;/ , /home , /boot , /root/home2&quot;]
+    T3[&quot;Layer 3: LOGICAL VOLUME (LVM)&lt;br/&gt;Logical Volume (LV) at /dev/mapper/...&lt;br/&gt;carved out of a Volume Group (VG)&quot;]
+    T2[&quot;Layer 2: PARTITION&lt;br/&gt;/dev/sda1 , /dev/sda2&quot;]
+    T1[&quot;Layer 1: HARDWARE&lt;br/&gt;HDD/SSD disk → /dev/sda , /dev/sdb&quot;]
+    T1 --&gt; T2 --&gt; T3 --&gt; T4
+</pre>
+<ol>
+<li>
+<p><strong>Hardware layer:</strong> When a physical disk (HDD/SSD) is plugged in, the Linux kernel recognizes it as device files under <code>/dev/</code> (for example, <code>/dev/sda</code> is the first disk and <code>/dev/sdb</code> is the second).</p>
+</li>
+<li>
+<p><strong>Partition layer:</strong> The physical disk is divided into traditional partitions (for example, <code>/dev/sda1</code>, <code>/dev/sda2</code>).</p>
+</li>
+<li>
+<p><strong>Logical volume layer (LVM - Logical Volume Manager):</strong> Sits between physical partitions and the filesystem. LVM pools several physical partitions into one shared storage area called a <strong>Volume Group (VG)</strong>, and then carves that pool into logical disks called <strong>Logical Volumes (LV)</strong>, located at <code>/dev/mapper/</code>.</p>
+</li>
+<li>
+<p><strong>Mount layer:</strong> Every storage source (disk, LVM volume, virtual RAM disk, compressed file) must be attached (<strong>mounted</strong>) to a specific directory in the <code>/</code> tree so that the system and users can access it.</p>
+</li>
+</ol>
+<h3>1.3. The full picture: from disk to directory</h3>
+<p>The diagram below puts all 4 layers together. Notice that there are <strong>two branches</strong>: <code>/boot</code> goes straight through a standard partition, while <code>/</code> and <code>/home</code> go through LVM.</p>
+<figure class="fig"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" width="100%" font-family="Inter, DejaVu Sans, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="75" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">LAYER 1 · Hardware</text>
+<text x="265" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">LAYER 2 · Partition</text>
+<text x="490" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">LAYER 3 · LVM</text>
+<text x="705" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">LAYER 4 · Mount</text>
+<line x1="165" y1="38" x2="165" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<line x1="365" y1="38" x2="365" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<line x1="615" y1="38" x2="615" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<rect x="10" y="50" width="130" height="190" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5" />
+<text x="75" y="140" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Disk</text>
+<text x="75" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">/dev/sda</text>
+<text x="75" y="178" text-anchor="middle" font-size="10.5" font-weight="400" fill="#475569">1st HDD/SSD</text>
+<rect x="10" y="330" width="130" height="80" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5" />
+<text x="75" y="356" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Disk</text>
+<text x="75" y="373" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">/dev/sdb</text>
+<text x="75" y="392" text-anchor="middle" font-size="10.5" font-weight="400" fill="#475569">2nd disk</text>
+<rect x="190" y="50" width="150" height="80" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5" />
+<text x="265" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#075985">/dev/sda1</text>
+<text x="265" y="97" text-anchor="middle" font-size="10.5" font-weight="400" fill="#075985">standard partition</text>
+<text x="265" y="112" text-anchor="middle" font-size="10.5" font-weight="700" fill="#075985">NOT in LVM</text>
+<rect x="190" y="170" width="150" height="70" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5" />
+<text x="265" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">/dev/sda2</text>
+<text x="265" y="219" text-anchor="middle" font-size="10.5" font-weight="400" fill="#1e3a8a">Physical Volume (PV)</text>
+<rect x="190" y="335" width="150" height="70" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5" />
+<text x="265" y="365" text-anchor="middle" font-size="13" font-weight="700" fill="#115e59">/dev/sdb1</text>
+<text x="265" y="384" text-anchor="middle" font-size="10.5" font-weight="400" fill="#115e59">Physical Volume (PV)</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><line x1="140" y1="90" x2="188" y2="90"/><line x1="140" y1="205" x2="188" y2="205"/><line x1="140" y1="370" x2="188" y2="370"/></g>
+<rect x="390" y="150" width="200" height="346" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+<text x="490" y="175" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Volume Group (VG)</text>
+<text x="490" y="192" text-anchor="middle" font-size="10.5" font-weight="400" fill="#166534">shared storage "pool"</text>
+<rect x="398.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="413.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="429.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="444.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="460.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="475.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="491.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="506.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="522.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="537.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="553.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="568.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="398.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="413.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="429.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="444.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="460.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="475.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="491.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="506.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="522.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="537.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="553.0" y="222" width="13" height="13" fill="#fff" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2"/><rect x="568.5" y="222" width="13" height="13" fill="#fff" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2"/>
+<text x="490" y="256" text-anchor="middle" font-size="10.5" font-weight="600" fill="#166534">each cell = one 4MB block</text>
+<text x="490" y="270" text-anchor="middle" font-size="10.5" font-weight="400" fill="#166534">(Physical Extent)</text>
+<text x="490" y="288" text-anchor="middle" font-size="9.5" font-weight="400" fill="#1d4ed8">blue: from sda2</text>
+<text x="490" y="301" text-anchor="middle" font-size="9.5" font-weight="400" fill="#0f766e">teal: from sdb1 · white: free</text>
+<rect x="400" y="316" width="180" height="60" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" />
+<text x="490" y="342" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">LV root · 50G</text>
+<text x="490" y="360" text-anchor="middle" font-size="10" font-weight="400" fill="#92400e">/dev/mapper/...-root</text>
+<rect x="400" y="392" width="180" height="60" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" />
+<text x="490" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">LV home · 150G</text>
+<text x="490" y="436" text-anchor="middle" font-size="10" font-weight="400" fill="#92400e">/dev/mapper/...-home</text>
+<text x="490" y="472" text-anchor="middle" font-size="10.5" font-weight="600" fill="#166534">LV = movable partition wall</text>
+<text x="490" y="486" text-anchor="middle" font-size="10" font-weight="400" fill="#166534">(can be slid to grow)</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><path d="M340,205 L365,205 L365,214 L388,214"/><path d="M340,370 L365,370 L365,228 L388,228"/></g>
+<path d="M340,90 L638,90" stroke="#0284c7" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<text x="490" y="80" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0369a1">direct path, BIOS reads it right away</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><line x1="580" y1="346" x2="638" y2="346"/><line x1="580" y1="422" x2="638" y2="422"/></g>
+<rect x="640" y="50" width="130" height="80" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/boot</text>
+<text x="705" y="97" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">kernel + boot</text>
+<text x="705" y="112" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">loader</text>
+<rect x="640" y="316" width="130" height="60" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="342" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/</text>
+<text x="705" y="360" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">operating system</text>
+<rect x="640" y="392" width="130" height="60" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="418" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/home</text>
+<text x="705" y="436" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">user data</text>
+<rect x="10" y="510" width="760" height="42" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+<text x="390" y="528" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">Standard partition (/boot): readable right at power-on</text>
+<text x="390" y="544" text-anchor="middle" font-size="11.5" font-weight="400" fill="#334155">Everything else lives in LVM: the device-mapper driver reassembles it at boot</text>
+</svg><figcaption>Figure 1. From physical disk to directory: <code>/boot</code> uses a standard partition, <code>/</code> and <code>/home</code> go through LVM (PV → VG → LV).</figcaption></figure>
+<h3>1.4. Why &quot;partition the physical disk, pool it into LVM, and then carve it up again&quot;?</h3>
+<p>At first glance this process looks roundabout, but it solves two critical problems of system administration. There are two questions to answer:</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Short answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Why still create a physical partition before handing the disk to LVM?</td>
+<td>To be <strong>able to boot</strong> and to <strong>protect data</strong></td>
+</tr>
+<tr>
+<td>Why not simply use physical partitions and skip LVM?</td>
+<td>Physical partitions are <strong>too rigid</strong>; LVM is <strong>flexible</strong></td>
+</tr>
+</tbody>
+</table>
+<h4>a) Why a physical partition is still needed before LVM</h4>
+<ul>
+<li>
+<p><strong>Supporting the boot process:</strong> The firmware on the motherboard (BIOS) is very simple: it cannot understand LVM's complex structure, and it has no mechanism to &quot;claim&quot; space directly on an empty disk <code>/dev/sda</code> to store boot files. If you don't set aside a standard physical partition (such as <code>/dev/sda1</code> or <code>/dev/sda2</code> for <code>/boot</code>) to build a clear &quot;fence&quot; boundary, LVM will treat the entire <code>/dev/sda</code> disk as its own resource and overwrite all the boot data. Setting aside a simple dedicated partition both protects the boot area from LVM and lets the BIOS easily find and read the data straight away at power-on.</p>
+<pre><code>WITHOUT a dedicated partition         WITH a dedicated partition
+┌────────────────────────────┐        ┌─────────┬───────────────┐
+│ /dev/sda                   │        │ sda1    │ sda2          │
+│ LVM takes the whole disk,  │        │ /boot   │ handed to     │
+│ overwrites boot data ✗     │        │ (fence) │ LVM           │
+└────────────────────────────┘        │         │               │
+                                      └─────────┴───────────────┘
+                                        ▲ the BIOS reads it right here
+</code></pre>
+</li>
+<li>
+<p><strong>Data safety:</strong> Partitioning clearly marks which part of the disk is being used by LVM, preventing other operating systems or tools from mistaking the disk for an empty one and accidentally wiping all the data.</p>
+</li>
+</ul>
+<h4>b) Why not use physical partitions directly and skip LVM</h4>
+<ul>
+<li>
+<p>Traditional physical partitions are very rigid and must be contiguous. If <code>/</code> (50GB) fills up while <code>/home</code> (150GB) still has plenty of room, or when you plug in a new disk, you cannot add capacity to <code>/</code> without backing up and re-partitioning the disk from scratch.</p>
+<pre><code>RIGID PHYSICAL PARTITIONS
+┌───────────────────────────┬─────────────────────────────────────────┐
+│ /  50GB   ██████████ FULL │ /home 150GB   ███░░░░░░░░░░░░ lots free │
+└───────────────────────────┴─────────────────────────────────────────┘
+   ▲ to move space from /home to /  →  back up, delete, re-partition from scratch ✗
+
+LVM (flexible, online resize - no server shutdown)
+Before: [ / 50GB  ██████████ full ] [ /home 150GB  ███░░░░░░░ free ]
+After : [ / 80GB  ██████░░░░      ] [ /home 120GB  ███░░░░░░░      ]   ✓ just &quot;slide the wall&quot;
+</code></pre>
+</li>
+<li>
+<p><strong>LVM abstracts the hardware</strong> by chopping physical partitions into 4MB blocks (<em>Physical Extents</em>) and pouring them into the shared VG &quot;pool&quot;. From there you can do an <strong>online resize</strong> of disk capacity without shutting down the server, <strong>combine several physical disks</strong> into a single storage directory, and take an instant <strong>snapshot</strong> of the data for safe backups.</p>
+<pre><code> Disk 1 (sda2): [4MB][4MB][4MB][4MB][4MB][4MB]  ─┐
+                                                  ├─► poured into the shared VG &quot;pool&quot;
+ Disk 2 (sdb1): [4MB][4MB][4MB][4MB]            ─┘        │
+                                                          ▼
+                          LV &quot;/&quot;     = takes any 12 blocks (may span both disks)
+                          LV &quot;/home&quot; = takes any 38 blocks
+                          (free blocks → kept for later growth)
+</code></pre>
+</li>
+</ul>
+<blockquote>
+<p><strong>Real-world &amp; Windows comparison:</strong> Physical partitions are like dividing a house with <strong>fixed brick walls</strong> (the basic <code>C:\</code>, <code>D:\</code> drives on Windows) — when space runs out, you have to knock the wall down and rebuild. LVM is like merging several plots of land under one shared land title (the VG) and then putting up <strong>movable partition walls</strong> (the LVs) — to enlarge a room, you just slide the wall. On Windows, the technology equivalent to LVM is <strong>Storage Spaces</strong> or <strong>Dynamic Disk</strong>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Physical partitions</th>
+<th>LVM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Analogy</td>
+<td>Fixed brick walls</td>
+<td>Movable walls on one shared land title</td>
+</tr>
+<tr>
+<td>Resizing</td>
+<td>Back up and re-partition from scratch</td>
+<td>Online resize, no server shutdown</td>
+</tr>
+<tr>
+<td>Multiple disks</td>
+<td>One partition per disk, must be contiguous</td>
+<td>Pooled into a single storage area</td>
+</tr>
+<tr>
+<td>Snapshot</td>
+<td>Not available</td>
+<td>Instant data snapshot</td>
+</tr>
+<tr>
+<td>Windows equivalent</td>
+<td>Basic <code>C:\</code>, <code>D:\</code> drives</td>
+<td>Storage Spaces / Dynamic Disk</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Part 2: The Boot Process</h2>
+<p>A natural question arises: <em>If the entire operating system (the <code>/</code> directory) lives inside LVM, how can the computer read it right when it is powered on?</em></p>
+<p>The answer lies in the very standard <code>/boot</code> partition we set aside in Part 1. It is the &quot;first step&quot; that leads the computer into the world of LVM:</p>
+<pre class="mermaid">flowchart TD
+    A[&quot;Power on&quot;] --&gt; B[&quot;BIOS/UEFI reads the standard partition directly&lt;br/&gt;/dev/sda1 (contains /boot)&lt;br/&gt;because the partition table simply says: from block A to block B&quot;]
+    B --&gt; C[&quot;Loads the Linux kernel and the boot components&lt;br/&gt;(including the device-mapper driver)&quot;]
+    C --&gt; D[&quot;The device-mapper driver scans the metadata&lt;br/&gt;and reads the Mapping Table&quot;]
+    D --&gt; E[&quot;Reassembles the scattered 4MB pieces&lt;br/&gt;into a seamless virtual disk /dev/mapper/...&quot;]
+    E --&gt; F[&quot;Mounts this LV on the root directory /&quot;]
+    F --&gt; G[&quot;The operating system finishes booting&quot;]
+</pre>
+<h3>Why does LVM absolutely need a driver?</h3>
+<p>At the physical level, a disk is just a linear sequence of data blocks (sectors/blocks). With a standard partition, the partition table simply says: <em>&quot;Partition 1 runs from block $A$ to block $B$&quot;</em> — BIOS/UEFI can read that immediately.</p>
+<p>LVM, by contrast, is an abstract software layer. The data of an LV is chopped into 4MB pieces scattered across many locations, even spanning several disks. To read it, the system needs the <strong><code>device-mapper</code> driver</strong> to scan the metadata, read the Mapping Table and stitch those scattered pieces back into a seamless virtual disk in real time.</p>
+<pre><code>STANDARD PARTITION  (one contiguous run - anyone can read it)
+
+  [ block A ══════════════════════════════════ block B ]
+            read straight through in one pass
+
+
+LVM  (chopped up and scattered - a driver must reassemble it)
+
+  Disk 1:  [LV₁][xxx][LV₃][xxx][LV₅]
+  Disk 2:  [xxx][LV₂][xxx][LV₄][xxx]
+                 │
+                 ▼   device-mapper driver + Mapping Table
+  Virtual disk:  [LV₁][LV₂][LV₃][LV₄][LV₅]   ← what the user sees
+</code></pre>
+<blockquote>
+<p><strong>Analogy:</strong> A physical partition is like a book printed sequentially from page 1 to page 100 — anyone who opens it can read it. LVM is like a file whose pages have been torn apart and tucked into 3 different bags, along with a coded index sheet. Without a &quot;translator&quot; (the LVM driver), the computer sees only meaningless 0s and 1s.</p>
+</blockquote>
+<hr />
+<h2>Part 3: The Real Difference Between <code>Filesystem</code> and <code>Mounted on</code></h2>
+<p>Once the operating system has finished booting, the two most important concepts you need to grasp to manage data are <code>Filesystem</code> and <code>Mounted on</code>. They are two completely separate things:</p>
+<pre><code>   &quot;Mounted on&quot;                        &quot;Filesystem&quot;
+   The way in                          What actually holds the data
+   ┌────────────────┐   the OS        ┌─────────────────────────────┐
+   │  /root/home2   │ ──────────────► │ /dev/mapper/centos_old-home │
+   │  (directory)   │  redirects      │ (real LVM volume, 223G)     │
+   └────────────────┘  automatically  └─────────────────────────────┘
+     a door with a name plate            the real warehouse (100 m²)
+</code></pre>
+<ul>
+<li>
+<p><strong><code>Filesystem</code> (What is holding the data?):</strong> The actual storage source that holds the 0s and 1s (a disk partition, an LVM volume, a <code>tmpfs</code> RAM region, or a compressed file). If it has not been mounted, users cannot interact with it.</p>
+</li>
+<li>
+<p><strong><code>Mounted on</code> (What is the way in?):</strong> A directory in the Linux tree chosen as the <strong>mount point</strong>. Every read/write to this directory is automatically redirected by the operating system down to the corresponding <code>Filesystem</code>.</p>
+</li>
+</ul>
+<blockquote>
+<p><strong>Analogy &amp; Windows comparison:</strong> The <code>Filesystem</code> is like <strong>the real storage room</strong> (an area of $100\text{ m}^2$), and <code>Mounted on</code> is the <strong>door with a name plate</strong> leading into it. On Windows, when you plug in a USB stick: the physical USB stick itself is the <code>Filesystem</code>, and the letter <strong><code>E:\</code></strong> that Windows assigns to it is the <code>Mounted on</code>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Analogy</th>
+<th>Windows (plugging in a USB)</th>
+<th>Linux (example from Server 2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Filesystem</code></td>
+<td>The real warehouse</td>
+<td>The physical USB stick</td>
+<td><code>/dev/mapper/centos_old-home</code></td>
+</tr>
+<tr>
+<td><code>Mounted on</code></td>
+<td>A door with a name plate</td>
+<td>The letter <code>E:\</code></td>
+<td><code>/root/home2</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Real example from the Server 2 log:</strong></p>
+<pre><code>Filesystem                      Size  Used Avail Use% Mounted on
+/dev/mapper/centos_old-home     223G  154G   69G  70% /root/home2
+^^^^^^^^^^^^^^^^^^^^^^^^^^^                           ^^^^^^^^^^^
+The real warehouse: data source                       The door: mount point
+</code></pre>
+<p>When you access <code>/root/home2</code> and copy a 10GB file into it, the data <strong>does not consume space</strong> on the <code>/</code> partition (50GB); it goes straight down to the <code>centos_old-home</code> partition (223GB). If you unmount it (<code>umount /root/home2</code>), the directory <code>/root/home2</code> becomes empty, but the 154GB of data remains intact in the <code>Filesystem</code> and can be mounted onto another directory at any time.</p>
+<pre><code>  WHILE MOUNTED                                AFTER  umount /root/home2
+
+  You copy a 10GB file                         You open /root/home2
+        │                                             │
+        ▼                                             ▼
+  /root/home2  ──►  centos_old-home (223G)      /root/home2  → empty
+                    ├─ 154G of data                    (the door is still there, but leads nowhere)
+                    └─ the &quot;/&quot; partition (50G)
+                       loses NO space             centos_old-home (223G) → 154G still intact,
+                                                  can be mounted on another directory any time
+</code></pre>
+<hr />
+<h2>Part 4: Reading <code>df -h</code> and the 4 Filesystem Groups in the Log</h2>
+<p>The <strong><code>df</code> (Disk Free)</strong> command queries the operating system for the capacity of all currently mounted filesystems, and the <strong><code>-h</code> (Human-readable)</strong> flag automatically converts sizes into easy-to-read units (K, M, G).</p>
+<h3>4.1. What each column in the output means</h3>
+<pre><code> Filesystem                    Size  Used Avail Use% Mounted on
+ /dev/mapper/centos_old-home   223G  154G   69G  70% /root/home2
+     │                           │     │     │    │       │
+     │                           │     │     │    │       └─ Mount directory in the Linux tree
+     │                           │     │     │    └───────── Percentage used
+     │                           │     │     └────────────── Free space for ordinary users
+     │                           │     └──────────────────── Space already used
+     │                           └────────────────────────── Total allocated capacity
+     └────────────────────────────────────────────────────── The actual storage source
+</code></pre>
+<ul>
+<li>
+<p><strong><code>Filesystem</code>:</strong> The actual storage source.</p>
+</li>
+<li>
+<p><strong><code>Size</code>:</strong> Total allocated capacity.</p>
+</li>
+<li>
+<p><strong><code>Used</code>:</strong> Space already used.</p>
+</li>
+<li>
+<p><strong><code>Avail</code>:</strong> Free space available to ordinary users. <em>(Note: with the <code>ext4</code> format, Linux reserves about</em> $\approx 5\%$ <em>of the capacity for the <code>root</code> account to prevent the system from crashing when the disk is full, so <code>Used + Avail</code> can be smaller than <code>Size</code>).</em></p>
+<pre><code>Size ┌───────────────────────────────┬──────────────────┬───────────┐
+     │ Used (in use)                 │ Avail (free)     │ ≈5% root  │
+     └───────────────────────────────┴──────────────────┴───────────┘
+→ Used + Avail &lt; Size   (≈5% is reserved for the root account)
+</code></pre>
+</li>
+<li>
+<p><strong><code>Use%</code>:</strong> Percentage of capacity used.</p>
+</li>
+<li>
+<p><strong><code>Mounted on</code>:</strong> The mount directory in the Linux tree.</p>
+</li>
+</ul>
+<h3>4.2. Overview of the 4 filesystem groups in the log</h3>
+<p>Every line of <code>df -h</code> belongs to one of the following 4 groups. Look at them by the &quot;material&quot; they are made of:</p>
+<pre class="mermaid">flowchart TB
+    DF[&quot;Every line in df -h&quot;]
+    DF --&gt; G1[&quot;Group 1&lt;br/&gt;Real storage disks&lt;br/&gt;(physical and LVM)&quot;]
+    DF --&gt; G2[&quot;Group 2&lt;br/&gt;Running in RAM&lt;br/&gt;(tmpfs, devtmpfs, udev)&quot;]
+    DF --&gt; G3[&quot;Group 3&lt;br/&gt;Virtual disks from compressed files&lt;br/&gt;(/dev/loopX)&quot;]
+    DF --&gt; G4[&quot;Group 4&lt;br/&gt;Docker virtual disks&lt;br/&gt;(/dev/dm-7)&quot;]
+</pre>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Commonly seen</th>
+<th>Where the capacity comes from</th>
+<th>Key point</th>
+<th>Windows equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. Real disks</strong></td>
+<td><code>/dev/sda1</code>, <code>/dev/mapper/...</code></td>
+<td>Hard disk</td>
+<td>Holds the kernel, the OS and user data</td>
+<td><code>C:\</code>, <code>D:\</code> drives, EFI/System Reserved partition</td>
+</tr>
+<tr>
+<td><strong>2. Running in RAM</strong></td>
+<td><code>tmpfs</code>, <code>devtmpfs</code>, <code>udev</code></td>
+<td>RAM</td>
+<td>Extremely fast, data is lost at power-off</td>
+<td>Device Manager (for <code>/dev</code> specifically)</td>
+</tr>
+<tr>
+<td><strong>3. Virtual disks from compressed files</strong></td>
+<td><code>/dev/loopX</code></td>
+<td>SquashFS compressed file (Snap)</td>
+<td>Read-only, always shows <code>100%</code></td>
+<td>Mounting an <code>.iso</code> file</td>
+</tr>
+<tr>
+<td><strong>4. Docker virtual disks</strong></td>
+<td><code>/dev/dm-7</code></td>
+<td><code>devicemapper</code> storage driver</td>
+<td>Allocated to one specific container</td>
+<td>(no direct equivalent)</td>
+</tr>
+</tbody>
+</table>
+<h3>4.3. Details of each group</h3>
+<h4>Group 1 — Real storage disks (physical &amp; LVM)</h4>
+<ul>
+<li>
+<p><code>/dev/sda1</code>, <code>/dev/sda2</code> mounted on <code>/boot</code>: Hold the operating system kernel and the bootloader (equivalent to the hidden EFI/System Reserved partition on Windows).</p>
+</li>
+<li>
+<p><code>/dev/mapper/...</code> mounted on <code>/</code>: The LVM volume holding the operating system and the root directory tree (equivalent to the <code>C:\</code> drive).</p>
+</li>
+<li>
+<p><code>/dev/mapper/centos-home</code> mounted on <code>/home</code>: A separate LVM volume for user data (equivalent to moving <code>C:\Users\</code> onto a <code>D:\</code> drive).</p>
+</li>
+</ul>
+<h4>Group 2 — Filesystems running in RAM (<code>tmpfs</code>, <code>devtmpfs</code>, <code>udev</code>)</h4>
+<ul>
+<li>
+<p>They take no disk space and draw directly from <strong>RAM</strong> (extremely fast, data is lost when the machine is turned off). By default Linux caps these at <strong>50% of total physical RAM</strong>.</p>
+</li>
+<li>
+<p><code>/dev</code> (<code>udev</code> or <code>devtmpfs</code>): Holds the files that represent connected hardware (equivalent to <strong>Device Manager</strong> on Windows).</p>
+</li>
+<li>
+<p><code>/run</code>, <code>/run/lock</code>, <code>/dev/shm</code>: Hold temporary data of system processes and shared memory between applications.</p>
+</li>
+<li>
+<p><code>/run/user/&lt;UID&gt;</code>: Temporary RAM space allocated separately for each user login session (by default <strong>10% of total RAM</strong>).</p>
+</li>
+</ul>
+<p>An illustration with a machine that has 40 GB of RAM (this is Server 2):</p>
+<pre><code>Total physical RAM = 40 GB
+┌─────────────────────────────────────────────────────────────────┐
+│ █████████████████████████████ 50% = 20G   → tmpfs (maximum cap) │
+│ ███████ 10% = 4.0G                         → /run/user/&lt;UID&gt;    │
+│ ░░░░░░░░░░░░░░░░ the rest is left for applications, the OS...   │
+└─────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h4>Group 3 — Virtual disks from compressed files (<code>/dev/loopX</code>)</h4>
+<ul>
+<li>
+<p>The <strong>Snap</strong> package manager packs each application (<code>core20</code>, <code>core24</code>, <code>certbot</code>, <code>tailscale</code>) into a read-only compressed file (SquashFS) and mounts it through a virtual <code>loop</code> device — exactly like double-clicking to mount an <strong><code>.iso</code></strong> file on Windows.</p>
+</li>
+<li>
+<p>Because these are fixed, read-only compressed files, the usage always shows <strong><code>100%</code></strong> and <code>Avail = 0</code>. This is completely normal and does not mean the disk is full.</p>
+</li>
+</ul>
+<pre><code>  Compressed app file (SquashFS, read-only)  ──►  virtual device /dev/loopX  ──►  directory /snap/&lt;app-name&gt;/...
+  (like an .iso file on Windows)                                                  Use% = 100%, Avail = 0  ✓ normal
+</code></pre>
+<h4>Group 4 — Docker virtual disks (<code>/dev/dm-7</code>)</h4>
+<ul>
+<li>Mounted on <code>/var/lib/docker/devicemapper/mnt/...</code> (10G): A virtual storage volume created by Docker through the <code>devicemapper</code> storage driver and allocated exclusively to one running container.</li>
+</ul>
+<hr />
+<h2>Part 5: Hands-on Comparison — Decoding the Differences Between Server 1 and Server 2</h2>
+<p>Applying everything above to the two real log screenshots, we can accurately &quot;read&quot; the hardware configuration, operating system and health of each server.</p>
+<h3>5.1. Picturing the partition layout of the two machines</h3>
+<pre><code> SERVER 1  (Ubuntu)                              SERVER 2  (CentOS)
+
+ /  ───► one single partition, 97G               /          ───► 50G
+         (OS + shared data in one place)         /home      ───► 145G
+                                                 /root/home1 ───► centos_old-root 150G  (old disk)
+                                                 /root/home2 ───► centos_old-home 223G  (old disk)
+                                                 + Docker (devicemapper /dev/dm-7)
+ + tailscale (Snap)
+</code></pre>
+<h3>5.2. Detailed comparison table</h3>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th>Server 1 (Ubuntu)</th>
+<th>Server 2 (CentOS)</th>
+<th>Technical reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Operating system</strong></td>
+<td><strong>Ubuntu</strong></td>
+<td><strong>CentOS</strong></td>
+<td>Shown by the LVM names (<code>ubuntu--vg</code> vs <code>centos-root</code>), the device manager (<code>udev</code> vs <code>devtmpfs</code>) and the Snap mount path (<code>/snap/...</code> vs <code>/var/lib/snapd/snap/...</code>).</td>
+</tr>
+<tr>
+<td><strong>Physical RAM</strong></td>
+<td>$\approx 10\text{ GB}$ (<code>tmpfs</code> = 4.9G, <code>/run/user</code> = 1000M)</td>
+<td>$\approx 40\text{ GB}$ (<code>tmpfs</code> = 20G, <code>/run/user</code> = 4.0G)</td>
+<td>Linux automatically caps <code>tmpfs</code> at 50% of RAM and <code>/run/user</code> at 10% of physical RAM.</td>
+</tr>
+<tr>
+<td><strong>Partition layout</strong></td>
+<td>Everything merged into a single <code>/</code> partition (97G).</td>
+<td><code>/</code> (50G) and <code>/home</code> (145G) are separate.</td>
+<td>Different default install conventions: Ubuntu Server usually merges everything, while CentOS separates <code>/home</code> so user data does not overflow the OS volume.</td>
+</tr>
+<tr>
+<td><strong>Old / extra disks</strong></td>
+<td>None.</td>
+<td>Extra <code>centos_old-root</code> (150G) at <code>/root/home1</code> and <code>centos_old-home</code> (223G) at <code>/root/home2</code>.</td>
+<td>Server 2 had disks from an old CentOS system attached to keep or migrate data.</td>
+</tr>
+<tr>
+<td><strong>Bundled services</strong></td>
+<td>Has <code>tailscale</code> (Snap). No Docker devicemapper.</td>
+<td>Has <strong>Docker</strong> running the <code>devicemapper</code> driver (<code>/dev/dm-7</code>).</td>
+<td>Differences in software and in how applications are deployed on each server.</td>
+</tr>
+<tr>
+<td><strong>Capacity status</strong></td>
+<td><strong>Dangerous:</strong> <code>/</code> is <strong>99%</strong> full (91G/97G, only 1.1G left).</td>
+<td><strong>Mild warning:</strong> <code>/home</code> is <strong>93%</strong> used (135G/145G), <code>/</code> still has lots of room (58%).</td>
+<td>Server 1 risks services hanging or failing to write logs unless it is cleaned up or the LVM volume is extended immediately.</td>
+</tr>
+</tbody>
+</table>
+<h3>5.3. Capacity status at a glance</h3>
+<pre><code> SERVER 1   /      [███████████████████▉] 99%   91G / 97G, 1.1G left   ⛔ DANGEROUS
+                    → clean up or extend the LV right away (LVM allows online growth)
+
+ SERVER 2   /home  [██████████████████░░] 93%   135G / 145G           ⚠ Mild warning
+</code></pre>
+<hr />
+<h2>Part 6: Inspecting the Block-Device Tree with <code>lsblk -f</code> and Decoding <code>FSTYPE</code></h2>
+<p>In Parts 4 and 5, <code>df -h</code> showed us the capacity of every <strong>currently mounted</strong> filesystem. However, <code>df -h</code> cannot reveal which physical disks back an LVM volume, nor does it show unmounted partitions or swap spaces. To see the complete parent–child storage hierarchy on Server 2, we use <code>lsblk -f</code>.</p>
+<h3>6.1. What <code>lsblk -f</code> actually does</h3>
+<ul>
+<li><strong><code>lsblk</code> (List Block Devices):</strong> Queries the Linux kernel directly (via <code>/sys/block</code>) to draw a hierarchical tree of all block devices — physical disks, partitions, LVM logical volumes and virtual <code>loop</code> devices. Unlike <code>df -h</code>, which only lists mounted filesystems, <code>lsblk</code> shows <strong>every</strong> block device, including unmounted partitions and devices that do not hold a regular filesystem (such as <code>swap</code> or <code>LVM2_member</code>).</li>
+<li><strong>The <code>-f</code> (<code>--fs</code>) flag:</strong> Adds filesystem-layer metadata across 5 columns:
+<ul>
+<li><strong><code>NAME</code>:</strong> The device name and its parent–child tree relationship (Physical disk → Partition → Logical Volume).</li>
+<li><strong><code>FSTYPE</code>:</strong> The on-disk format (or storage-management signature) written on the device (<code>xfs</code>, <code>ext4</code>, <code>swap</code>, <code>squashfs</code>, <code>LVM2_member</code>, etc.).</li>
+<li><strong><code>LABEL</code>:</strong> A human-assigned label for easier identification (all blank in the screenshot).</li>
+<li><strong><code>UUID</code> (Universally Unique Identifier):</strong> A unique identifier permanently bound to each partition or filesystem. Linux uses UUIDs in <code>/etc/fstab</code> instead of device names like <code>sda</code>/<code>sdb</code> to avoid mounting the wrong disk if hardware detection order changes on reboot.</li>
+<li><strong><code>MOUNTPOINT</code>:</strong> The directory where the device is attached in the <code>/</code> tree (blank means unmounted; <code>[SWAP]</code> means active swap space).</li>
+</ul>
+</li>
+</ul>
+<h3>6.2. Decoding <code>FSTYPE</code> formats in detail</h3>
+<p>The <code>FSTYPE</code> column tells you how the Linux kernel interprets and structures data on a block device. Not every value in <code>FSTYPE</code> is a regular directory-based filesystem — some represent virtual memory space or metadata headers handed over to another storage layer (such as LVM).</p>
+<table>
+<thead>
+<tr>
+<th><code>FSTYPE</code></th>
+<th>Nature &amp; Role</th>
+<th>Mountable?</th>
+<th>Technical characteristics &amp; Operational notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>xfs</code></strong></td>
+<td>High-performance 64-bit journaling filesystem; <strong>default on CentOS 7+, RHEL, Rocky/AlmaLinux</strong> (e.g., Server 2).</td>
+<td>Mounts directly onto the directory tree (<code>/</code>, <code>/home</code>, <code>/boot</code>).</td>
+<td>Excels at large files, huge volumes and parallel I/O. Supports <strong>online growing</strong> (<code>xfs_growfs</code>) cleanly with LVM, but <strong>cannot be shrunk</strong> — reducing an XFS volume requires backing up, recreating the filesystem and restoring. Does not reserve 5% for <code>root</code> by default like <code>ext4</code>.</td>
+</tr>
+<tr>
+<td><strong><code>ext4</code></strong></td>
+<td>Most widespread general-purpose Linux journaling filesystem; <strong>default on Ubuntu/Debian</strong> (e.g., Server 1).</td>
+<td>Mounts directly onto the directory tree.</td>
+<td>Mature and flexible: supports both <strong>growing and shrinking</strong> (<code>resize2fs</code>, offline for shrinking). Reserves $\approx 5\%$ of capacity for <code>root</code> by default so the OS stays responsive if the disk fills up (which is why <code>Used + Avail &lt; Size</code> in <code>df -h</code>).</td>
+</tr>
+<tr>
+<td><strong><code>swap</code></strong></td>
+<td>Dedicated <strong>virtual memory space on disk</strong> — has no directory tree or user files.</td>
+<td>Not mounted on a directory; activated via <code>swapon</code> (shown as <code>[SWAP]</code>).</td>
+<td>When physical RAM fills up, the kernel moves inactive memory pages to <code>swap</code> to avoid Out-Of-Memory (OOM) crashes. If <code>MOUNTPOINT</code> is blank, that swap partition is currently inactive.</td>
+</tr>
+<tr>
+<td><strong><code>LVM2_member</code></strong></td>
+<td><strong>LVM2 metadata signature</strong> marking a partition or whole disk as a <strong>Physical Volume (PV)</strong> in Layer 3.</td>
+<td><strong>Never mounted directly</strong> (<code>MOUNTPOINT</code> is always blank).</td>
+<td>Indicates the device has been initialized for LVM (<code>pvcreate</code>) and added to a Volume Group. Actual filesystems (<code>xfs</code>, <code>ext4</code>, <code>swap</code>) live on the Logical Volumes (LVs) carved out underneath it.</td>
+</tr>
+<tr>
+<td><strong><code>squashfs</code></strong></td>
+<td><strong>Compressed, read-only</strong> filesystem built to minimize disk footprint and preserve package integrity.</td>
+<td>Mounted via virtual <code>/dev/loopX</code> devices.</td>
+<td>Used by <strong>Snap</strong> packages (<code>snapd</code>, <code>core20</code>, <code>core24</code>, <code>certbot</code>) and Live ISOs. Because it is immutable and tightly packed, <code>df -h</code> always reports <code>Use% = 100%</code> and <code>Avail = 0</code>.</td>
+</tr>
+<tr>
+<td><strong><code>vfat</code></strong> <em>(for reference)</em></td>
+<td>Standard FAT32 format used for UEFI boot partitions (<code>/boot/efi</code>).</td>
+<td>Mounted at <code>/boot/efi</code>.</td>
+<td>UEFI firmware natively reads FAT32 without extra drivers — playing the same bootstrap role as the standard <code>/boot</code> partition described in Part 2.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Quick rule for reading <code>FSTYPE</code>:</strong> <code>xfs</code>/<code>ext4</code> holds real files; <code>LVM2_member</code> is raw storage handed to LVM (look at the child LVs beneath it); <code>swap</code> is virtual memory on disk; <code>squashfs</code> is a compressed read-only Snap image.</p>
+</blockquote>
+<h3>6.3. Decoding the real <code>lsblk -f</code> output on Server 2</h3>
+<figure class="fig"><pre class="term"><code>➜ ~ lsblk -f
+NAME                  FSTYPE       LABEL UUID                                   MOUNTPOINT
+fd0
+sda
+├─sda1                xfs                a1b2xxxx-xxxx-4000-8000-xxxxxxxx0001   /boot
+└─sda2                LVM2_member        PV1a2b-xxxx-xxxx-xxxx-xxxx-xxxx-000001
+  ├─centos-root       xfs                a1b2xxxx-xxxx-4000-8000-xxxxxxxx0002   /
+  ├─centos-swap       swap               a1b2xxxx-xxxx-4000-8000-xxxxxxxx0003   [SWAP]
+  └─centos-home       xfs                a1b2xxxx-xxxx-4000-8000-xxxxxxxx0004   /home
+sdb
+├─sdb1                xfs                b2c3xxxx-xxxx-4000-8000-xxxxxxxx0001
+└─sdb2                LVM2_member        PV2b3c-xxxx-xxxx-xxxx-xxxx-xxxx-000002
+  ├─centos_old-swap   swap               b2c3xxxx-xxxx-4000-8000-xxxxxxxx0002
+  ├─centos_old-home   xfs                e2c0xxxx-xxxx-45c4-85a1-xxxxxxxx44f4   /root/home2
+  └─centos_old-root   xfs                ad12xxxx-xxxx-42f3-46e4-xxxxxxxx4af8   /root/home1
+sdc                   LVM2_member        PV3c4d-xxxx-xxxx-xxxx-xxxx-xxxx-000003
+├─centos_old-home     xfs                e2c0xxxx-xxxx-45c4-85a1-xxxxxxxx44f4   /root/home2
+└─centos_old-root     xfs                ad12xxxx-xxxx-42f3-46e4-xxxxxxxx4af8   /root/home1
+sr0
+loop0                 squashfs                                                  /var/lib/snapd/snap/snapd/28254
+loop1                 xfs                981axxxx-xxxx-4d0c-88d7-xxxxxxxxb084
+└─docker-253:0-983836-pool
+  └─docker-253:0-983836-1d686e9a...&lt;redacted&gt;
+                      xfs                981axxxx-xxxx-4d0c-88d7-xxxxxxxxb084   /var/lib/docker/devicemapper/mnt/1d6...
+loop2                 squashfs                                                  /var/lib/snapd/snap/core24/2307
+loop3                 squashfs                                                  /var/lib/snapd/snap/certbot/5988
+loop4                 squashfs                                                  /var/lib/snapd/snap/core/17292
+loop5
+└─docker-253:0-983836-pool
+  └─docker-253:0-983836-1d686e9a...&lt;redacted&gt;
+                      xfs                981axxxx-xxxx-4d0c-88d7-xxxxxxxxb084   /var/lib/docker/devicemapper/mnt/1d6...
+loop6                 squashfs                                                  /var/lib/snapd/snap/core20/2922
+loop7                 squashfs                                                  /var/lib/snapd/snap/core/17284
+loop8                 squashfs                                                  /var/lib/snapd/snap/core24/2124
+loop9                 squashfs                                                  /var/lib/snapd/snap/snapd/28332
+loop10                squashfs                                                  /var/lib/snapd/snap/core20/3015
+loop11                squashfs                                                  /var/lib/snapd/snap/certbot/6005</code></pre><figcaption>Figure 2. Sanitized <code>lsblk -f</code> output on Server 2 (CentOS; <code>UUID</code>s and container ID anonymized), showing the complete block-device tree, <code>FSTYPE</code>, <code>UUID</code> and <code>MOUNTPOINT</code>.</figcaption></figure>
+<p>Looking at the block-device tree in Figure 2, Server 2's storage falls into 4 clear groups:</p>
+<h4>Group 1: Default virtual hardware of the VM (<code>fd0</code>, <code>sr0</code>)</h4>
+<ul>
+<li><strong><code>fd0</code></strong> (floppy drive) and <strong><code>sr0</code></strong> (CD/DVD optical drive): No <code>FSTYPE</code>, <code>UUID</code> or <code>MOUNTPOINT</code> because no media is inserted. These are default virtual devices provided by the hypervisor (VMware/KVM).</li>
+</ul>
+<h4>Group 2: Primary disk of the active operating system (<code>sda</code>)</h4>
+<ul>
+<li><strong><code>sda1</code> (<code>xfs</code>, mounted at <code>/boot</code>):</strong> Standard physical partition kept outside LVM so BIOS/UEFI can read the Linux kernel directly at startup.</li>
+<li><strong><code>sda2</code> (<code>LVM2_member</code>, no <code>MOUNTPOINT</code>):</strong> Initialized as an LVM Physical Volume (PV), so it is never mounted directly; instead, it backs 3 child Logical Volumes (LVs):
+<ul>
+<li><strong><code>centos-root</code> (<code>xfs</code>, <code>/</code>):</strong> Active operating system root volume.</li>
+<li><strong><code>centos-swap</code> (<code>swap</code>, <code>[SWAP]</code>):</strong> Virtual memory partition on disk, currently active and used by the kernel.</li>
+<li><strong><code>centos-home</code> (<code>xfs</code>, <code>/home</code>):</strong> Main user-data storage volume.</li>
+</ul>
+</li>
+</ul>
+<h4>Group 3: Two disks from an older CentOS installation (<code>sdb</code> and <code>sdc</code>)</h4>
+<ul>
+<li><strong><code>sdb1</code> (<code>xfs</code>, no <code>MOUNTPOINT</code>):</strong> Old <code>/boot</code> partition. Left unmounted because the server boots from <code>sda1</code>.</li>
+<li><strong><code>sdb2</code> (<code>LVM2_member</code>):</strong> First Physical Volume of the old Volume Group (<code>centos_old</code>), containing 3 LVs:
+<ul>
+<li><strong><code>centos_old-swap</code> (<code>swap</code>, no <code>MOUNTPOINT</code>):</strong> Old swap partition. Because <code>MOUNTPOINT</code> is blank (does not show <code>[SWAP]</code>), the active OS is <strong>not</strong> using it.</li>
+<li><strong><code>centos_old-home</code> (<code>xfs</code>, <code>/root/home2</code>)</strong> and <strong><code>centos_old-root</code> (<code>xfs</code>, <code>/root/home1</code>)</strong>: Two old data LVs temporarily mounted for retention or migration.</li>
+</ul>
+</li>
+<li><strong><code>sdc</code> (<code>LVM2_member</code>, no child partition <code>sdc1</code>):</strong> The entire physical disk <code>sdc</code> was added directly as the second Physical Volume of the same <code>centos_old</code> Volume Group.</li>
+<li><strong>Why do <code>centos_old-home</code> and <code>centos_old-root</code> appear twice — under both <code>sdb2</code> and <code>sdc</code>?</strong>
+<ul>
+<li>Check the <code>UUID</code> column: both entries share the exact same UUID (<code>e2c0xxxx...</code> for <code>centos_old-home</code> and <code>ad12xxxx...</code> for <code>centos_old-root</code>).</li>
+<li>The data is <strong>not</strong> duplicated. Because the <code>centos_old</code> Volume Group pools both <code>sdb2</code> and <code>sdc</code>, the 4MB extents of these two LVs are spread across both physical disks. <code>lsblk</code> renders parent–child dependencies, so it lists each spanning LV under every parent disk that holds its blocks.</li>
+</ul>
+</li>
+</ul>
+<h4>Group 4: File-backed virtual block devices (<code>loop0</code> – <code>loop11</code>)</h4>
+<p>A <code>loop</code> device lets the Linux kernel treat an ordinary file on disk as a real block device so it can be mounted into the directory tree. Two kinds appear here:</p>
+<ul>
+<li><strong>Snap application packages (<code>loop0</code>, <code>loop2</code>, <code>loop3</code>, <code>loop4</code>, <code>loop6</code>–<code>loop11</code>):</strong> Formatted as <code>squashfs</code> (compressed, read-only) and mounted under <code>/var/lib/snapd/snap/...</code> (<code>snapd</code>, <code>core20</code>, <code>core24</code>, <code>certbot</code>).</li>
+<li><strong>Docker virtual disks (<code>loop1</code> and <code>loop5</code>):</strong>
+<ul>
+<li>Docker on this CentOS host runs the <code>devicemapper</code> storage driver in <code>loop-lvm</code> mode, creating two backing files attached to <code>loop1</code> (data) and <code>loop5</code> (metadata).</li>
+<li>Both feed into a single thin pool (<code>docker-253:0-983836-pool</code>) that exposes an <code>xfs</code> virtual volume (UUID <code>981axxxx...</code>, mounted at <code>/var/lib/docker/devicemapper/mnt/1d6...</code>) for a running container. The <code>docker-253:0-...</code> entries appearing under both <code>loop1</code> and <code>loop5</code> reflect the same parent–child dependency seen with <code>sdb2</code> and <code>sdc</code> above.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h2>Quick Summary</h2>
+<ul>
+<li>Linux has <strong>one single directory tree <code>/</code></strong>; every storage source must be <strong>mounted</strong> onto a branch of the tree.</li>
+<li>Data passes through <strong>4 layers</strong>: Hardware → Partition → LVM (PV → VG → LV) → Mount.</li>
+<li><strong><code>/boot</code> stays outside LVM</strong> (a standard partition) so the BIOS can read it; everything else lives in LVM for <strong>online growth, disk pooling and snapshots</strong>.</li>
+<li>LVM chops data into 4MB blocks, so it needs the <strong><code>device-mapper</code> driver</strong> to reassemble them at boot.</li>
+<li><strong><code>Filesystem</code></strong> is the real warehouse; <strong><code>Mounted on</code></strong> is the door leading into it.</li>
+<li><code>df -h</code> shows 4 mounted groups: <strong>real disks</strong>, <strong>RAM</strong> (<code>tmpfs</code> ≈ 50% of RAM, <code>/run/user</code> ≈ 10% of RAM), <strong>loop/Snap</strong> (always 100%, normal), <strong>Docker devicemapper</strong>.</li>
+<li><code>lsblk -f</code> reveals the full block-device tree (including unmounted partitions and swap), exposes <code>FSTYPE</code> (<code>xfs</code>/<code>ext4</code> for data, <code>LVM2_member</code> for LVM PVs, <code>swap</code> for virtual memory, <code>squashfs</code> for read-only Snap packages), and explains why an LV spanning multiple disks appears under each parent disk with the same <code>UUID</code>.</li>
+<li>Reading a log: LVM names, <code>udev</code>/<code>devtmpfs</code> and Snap paths reveal the <strong>operating system</strong>; the <code>tmpfs</code> size reveals the <strong>RAM</strong>; <code>Use%</code> reveals the <strong>health</strong> of the disk.</li>
+</ul>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/auto-render.min.js"></script>
+<script>
+(async () => {
+  renderMathInElement(document.body, {delimiters:[{left:'$',right:'$',display:false}], throwOnError:false});
+  mermaid.initialize({startOnLoad:false, theme:'neutral', fontFamily:'Inter, DejaVu Sans, sans-serif', flowchart:{htmlLabels:true, useMaxWidth:true, wrappingWidth:700, nodeSpacing:30, rankSpacing:28}});
+  await mermaid.run({querySelector:'pre.mermaid'});
+  await document.fonts.ready;
+  window.__done = true;
+})();
+</script></body></html>

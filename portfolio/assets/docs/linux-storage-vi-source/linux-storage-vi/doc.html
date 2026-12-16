@@ -1,0 +1,729 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
+<title>Kiến trúc lưu trữ Linux, LVM và lệnh df -h</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
+<style>
+@page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: Inter, 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.55; color: #1e293b; }
+h1 { font-size: 22pt; line-height: 1.2; margin: 0 0 6mm; color: #0f172a; border-bottom: 3px solid #2563eb; padding-bottom: 3mm; }
+h2 { font-size: 15pt; margin: 9mm 0 3mm; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 1.5mm; break-after: avoid; }
+h3 { font-size: 12pt; margin: 6mm 0 2mm; color: #0f172a; break-after: avoid; }
+h4 { font-size: 10.5pt; margin: 4mm 0 1.5mm; color: #334155; break-after: avoid; }
+h1 code { font-size: inherit; background: none; color: inherit; padding: 0; white-space: nowrap; }
+p { margin: 0 0 2.5mm; }
+p:has(+ figure) { break-after: avoid; }
+h3:has(+ p) { break-after: avoid; }
+ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1.5mm; }
+hr { border: 0; border-top: 1px solid #e2e8f0; margin: 6mm 0; }
+code { font-family: 'Liberation Mono', FreeMono, 'DejaVu Sans Mono', monospace; font-size: 8.4pt; background: #f1f5f9; padding: 0.3mm 1mm; border-radius: 1mm; color: #9a3412; }
+pre { line-height: 1.14; font-size: 6.8pt; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 2mm; padding: 2.5mm 3mm; margin: 2mm 0 4mm; break-inside: avoid; overflow: hidden; }
+pre code { background: none; padding: 0; color: #1e293b; font-size: 6.8pt; line-height: 1.12; white-space: pre; }
+pre.mermaid { background: #fff; border: 1px solid #e2e8f0; text-align: center; padding: 3mm; font-family: Inter, sans-serif; }
+pre.mermaid svg { max-width: 100% !important; height: auto; max-height: 150mm; }
+blockquote { margin: 3mm 0 4mm; padding: 2.5mm 4mm; background: #eff6ff; border-left: 3px solid #2563eb; border-radius: 0 2mm 2mm 0; break-inside: avoid; }
+blockquote p:last-child { margin-bottom: 0; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 8.6pt; line-height: 1.4; }
+th, td { border: 1px solid #cbd5e1; padding: 1.6mm 2mm; vertical-align: top; text-align: left; }
+th { background: #e0e7ff; color: #1e3a8a; }
+tr { break-inside: avoid; }
+figure.fig { margin: 3mm 0 5mm; break-inside: avoid; border: 1px solid #e2e8f0; border-radius: 2mm; padding: 3mm; background: #fff; }
+figure.fig svg, figure.fig img { width: 100%; height: auto; display: block; border-radius: 1mm; }
+pre.term { background: #1e1f22; border: 1px solid #334155; border-radius: 1.5mm; padding: 2.5mm 3mm; margin: 0; line-height: 1.15; }
+pre.term code { color: #e2e8f0; font-size: 6.2pt; line-height: 1.15; }
+figcaption { text-align: center; font-size: 8.6pt; color: #475569; margin-top: 2mm; }
+</style></head><body>
+<h1>Kiến trúc lưu trữ Linux, LVM và cách đọc lệnh <code>df -h</code></h1>
+<h2>Bản đồ tổng quan</h2>
+<p>Tài liệu đi theo đúng hành trình của dữ liệu, từ ổ cứng vật lý đến khi bạn đọc được kết quả <code>df -h</code> và soi toàn bộ cây thiết bị khối bằng <code>lsblk -f</code>:</p>
+<pre class="mermaid">flowchart LR
+    P1[&quot;Phần 1&lt;br/&gt;4 tầng lưu trữ&lt;br/&gt;và tư duy LVM&quot;] --&gt; P2[&quot;Phần 2&lt;br/&gt;Quá trình Boot&lt;br/&gt;(vì sao cần Driver)&quot;]
+    P2 --&gt; P3[&quot;Phần 3&lt;br/&gt;Filesystem&lt;br/&gt;và Mounted on&quot;]
+    P3 --&gt; P4[&quot;Phần 4&lt;br/&gt;Đọc df -h&lt;br/&gt;và 4 nhóm hệ thống tệp&quot;]
+    P4 --&gt; P5[&quot;Phần 5&lt;br/&gt;Thực hành:&lt;br/&gt;Server 1 vs Server 2&quot;]
+    P5 --&gt; P6[&quot;Phần 6&lt;br/&gt;Soi cây thiết bị với lsblk -f&lt;br/&gt;và các định dạng FSTYPE&quot;]
+</pre>
+<hr />
+<h2>Phần 1: Kiến trúc lưu trữ 4 tầng và tư duy của LVM</h2>
+<h3>1.1. Linux khác Windows ở đâu?</h3>
+<p>Windows quản lý lưu trữ bằng các ký tự ổ đĩa độc lập (<code>C:\</code>, <code>D:\</code>, <code>E:\</code>). Linux tổ chức toàn bộ không gian lưu trữ theo <strong>một cây thư mục duy nhất</strong> bắt đầu từ gốc <code>/</code>. Mọi ổ đĩa muốn dùng được đều phải &quot;treo&quot; vào một nhánh của cây này.</p>
+<pre><code>        WINDOWS                                  LINUX
+  (nhiều ổ độc lập)                      (một cây duy nhất)
+
+   C:\   ← ổ cứng 1                      /                  ← gốc duy nhất
+   D:\   ← ổ cứng 2                      ├── boot           ← ổ/phân vùng A
+   E:\   ← USB                           ├── home           ← ổ/phân vùng B
+                                         └── mnt/usb        ← USB cắm vào
+</code></pre>
+<h3>1.2. Dữ liệu đi qua 4 tầng</h3>
+<p>Để dữ liệu đi được từ ổ cứng vật lý đến tay người dùng, nó phải đi qua 4 tầng quản lý:</p>
+<pre class="mermaid">flowchart TB
+    T4[&quot;Tầng 4: GẮN KẾT (Mount Point)&lt;br/&gt;/ , /home , /boot , /root/home2&quot;]
+    T3[&quot;Tầng 3: Ổ ĐĨA LOGIC (LVM)&lt;br/&gt;Logical Volume (LV) tại /dev/mapper/...&lt;br/&gt;cắt ra từ Volume Group (VG)&quot;]
+    T2[&quot;Tầng 2: PHÂN VÙNG (Partition)&lt;br/&gt;/dev/sda1 , /dev/sda2&quot;]
+    T1[&quot;Tầng 1: VẬT LÝ (Hardware)&lt;br/&gt;Ổ cứng HDD/SSD → /dev/sda , /dev/sdb&quot;]
+    T1 --&gt; T2 --&gt; T3 --&gt; T4
+</pre>
+<ol>
+<li>
+<p><strong>Tầng vật lý (Hardware):</strong> Ổ cứng vật lý (HDD/SSD) khi cắm vào máy sẽ được nhân Linux nhận diện thành các file thiết bị nằm trong <code>/dev/</code> (ví dụ: <code>/dev/sda</code> là ổ cứng thứ nhất, <code>/dev/sdb</code> là ổ thứ hai).</p>
+</li>
+<li>
+<p><strong>Tầng phân vùng (Partition):</strong> Ổ cứng vật lý được chia nhỏ thành các phân vùng truyền thống (ví dụ: <code>/dev/sda1</code>, <code>/dev/sda2</code>).</p>
+</li>
+<li>
+<p><strong>Tầng ổ đĩa logic (LVM - Logical Volume Manager):</strong> Nằm giữa phân vùng vật lý và hệ thống tệp. LVM gộp nhiều phân vùng vật lý thành một vùng dung lượng chung gọi là <strong>Volume Group (VG)</strong>, sau đó mới cắt ra thành các ổ đĩa logic gọi là <strong>Logical Volume (LV)</strong> nằm tại đường dẫn <code>/dev/mapper/</code>.</p>
+</li>
+<li>
+<p><strong>Tầng gắn kết (Mount Point):</strong> Mọi nguồn lưu trữ (ổ cứng, ổ LVM, RAM ảo, file nén) đều phải được gắn (<strong>mount</strong>) vào một thư mục cụ thể trên cây thư mục <code>/</code> để hệ thống và người dùng có thể truy cập.</p>
+</li>
+</ol>
+<h3>1.3. Bức tranh đầy đủ: từ ổ cứng đến thư mục</h3>
+<p>Sơ đồ dưới đây ghép cả 4 tầng lại. Hãy chú ý có <strong>hai nhánh</strong>: <code>/boot</code> đi thẳng bằng phân vùng chuẩn, còn <code>/</code> và <code>/home</code> đi qua LVM.</p>
+<figure class="fig"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 560" width="100%" font-family="Inter, DejaVu Sans, sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<text x="75" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 1 · Vật lý</text>
+<text x="265" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 2 · Phân vùng</text>
+<text x="490" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 3 · LVM</text>
+<text x="705" y="24" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">TẦNG 4 · Mount</text>
+<line x1="165" y1="38" x2="165" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<line x1="365" y1="38" x2="365" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<line x1="615" y1="38" x2="615" y2="500" stroke="#e2e8f0" stroke-dasharray="4 4"/>
+<rect x="10" y="50" width="130" height="190" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5" />
+<text x="75" y="140" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Ổ cứng</text>
+<text x="75" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">/dev/sda</text>
+<text x="75" y="178" text-anchor="middle" font-size="10.5" font-weight="400" fill="#475569">HDD/SSD thứ nhất</text>
+<rect x="10" y="330" width="130" height="80" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5" />
+<text x="75" y="356" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Ổ cứng</text>
+<text x="75" y="373" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">/dev/sdb</text>
+<text x="75" y="392" text-anchor="middle" font-size="10.5" font-weight="400" fill="#475569">ổ thứ hai</text>
+<rect x="190" y="50" width="150" height="80" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5" />
+<text x="265" y="78" text-anchor="middle" font-size="13" font-weight="700" fill="#075985">/dev/sda1</text>
+<text x="265" y="97" text-anchor="middle" font-size="10.5" font-weight="400" fill="#075985">phân vùng chuẩn</text>
+<text x="265" y="112" text-anchor="middle" font-size="10.5" font-weight="700" fill="#075985">KHÔNG qua LVM</text>
+<rect x="190" y="170" width="150" height="70" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5" />
+<text x="265" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">/dev/sda2</text>
+<text x="265" y="219" text-anchor="middle" font-size="10.5" font-weight="400" fill="#1e3a8a">Physical Volume (PV)</text>
+<rect x="190" y="335" width="150" height="70" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5" />
+<text x="265" y="365" text-anchor="middle" font-size="13" font-weight="700" fill="#115e59">/dev/sdb1</text>
+<text x="265" y="384" text-anchor="middle" font-size="10.5" font-weight="400" fill="#115e59">Physical Volume (PV)</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><line x1="140" y1="90" x2="188" y2="90"/><line x1="140" y1="205" x2="188" y2="205"/><line x1="140" y1="370" x2="188" y2="370"/></g>
+<rect x="390" y="150" width="200" height="346" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" />
+<text x="490" y="175" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">Volume Group (VG)</text>
+<text x="490" y="192" text-anchor="middle" font-size="10.5" font-weight="400" fill="#166534">"bể chứa" dung lượng chung</text>
+<rect x="398.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="413.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="429.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="444.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="460.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="475.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="491.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="506.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="522.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="537.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="553.0" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="568.5" y="206" width="13" height="13" fill="#93c5fd" stroke="#2563eb" stroke-width="0.8"/><rect x="398.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="413.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="429.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="444.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="460.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="475.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="491.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="506.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="522.0" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="537.5" y="222" width="13" height="13" fill="#5eead4" stroke="#0d9488" stroke-width="0.8"/><rect x="553.0" y="222" width="13" height="13" fill="#fff" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2"/><rect x="568.5" y="222" width="13" height="13" fill="#fff" stroke="#94a3b8" stroke-width="0.8" stroke-dasharray="2 2"/>
+<text x="490" y="256" text-anchor="middle" font-size="10.5" font-weight="600" fill="#166534">mỗi ô = 1 khối 4MB</text>
+<text x="490" y="270" text-anchor="middle" font-size="10.5" font-weight="400" fill="#166534">(Physical Extent)</text>
+<text x="490" y="288" text-anchor="middle" font-size="9.5" font-weight="400" fill="#1d4ed8">xanh dương: từ sda2</text>
+<text x="490" y="301" text-anchor="middle" font-size="9.5" font-weight="400" fill="#0f766e">xanh ngọc: từ sdb1 · ô trắng: trống</text>
+<rect x="400" y="316" width="180" height="60" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" />
+<text x="490" y="342" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">LV root · 50G</text>
+<text x="490" y="360" text-anchor="middle" font-size="10" font-weight="400" fill="#92400e">/dev/mapper/...-root</text>
+<rect x="400" y="392" width="180" height="60" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.5" />
+<text x="490" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">LV home · 150G</text>
+<text x="490" y="436" text-anchor="middle" font-size="10" font-weight="400" fill="#92400e">/dev/mapper/...-home</text>
+<text x="490" y="472" text-anchor="middle" font-size="10.5" font-weight="600" fill="#166534">LV = vách ngăn di động</text>
+<text x="490" y="486" text-anchor="middle" font-size="10" font-weight="400" fill="#166534">(dịch được khi cần mở rộng)</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><path d="M340,205 L365,205 L365,214 L388,214"/><path d="M340,370 L365,370 L365,228 L388,228"/></g>
+<path d="M340,90 L638,90" stroke="#0284c7" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+<text x="490" y="80" text-anchor="middle" font-size="10.5" font-weight="600" fill="#0369a1">đi thẳng, BIOS đọc được ngay</text>
+<g stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ah)"><line x1="580" y1="346" x2="638" y2="346"/><line x1="580" y1="422" x2="638" y2="422"/></g>
+<rect x="640" y="50" width="130" height="80" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/boot</text>
+<text x="705" y="97" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">nhân + bộ nạp</text>
+<text x="705" y="112" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">khởi động</text>
+<rect x="640" y="316" width="130" height="60" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="342" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/</text>
+<text x="705" y="360" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">hệ điều hành</text>
+<rect x="640" y="392" width="130" height="60" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5" />
+<text x="705" y="418" text-anchor="middle" font-size="14" font-weight="700" fill="#4c1d95">/home</text>
+<text x="705" y="436" text-anchor="middle" font-size="10.5" font-weight="400" fill="#5b21b6">dữ liệu người dùng</text>
+<rect x="10" y="510" width="760" height="42" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+<text x="390" y="528" text-anchor="middle" font-size="11.5" font-weight="600" fill="#334155">Phân vùng chuẩn (/boot): đọc được ngay lúc bật nguồn</text>
+<text x="390" y="544" text-anchor="middle" font-size="11.5" font-weight="400" fill="#334155">Phần còn lại nằm trong LVM: cần Driver device-mapper ghép lại khi khởi động</text>
+</svg><figcaption>Hình 1. Từ ổ cứng vật lý đến thư mục: <code>/boot</code> đi bằng phân vùng chuẩn, <code>/</code> và <code>/home</code> đi qua LVM (PV → VG → LV).</figcaption></figure>
+<h3>1.4. Tại sao lại &quot;chia phân vùng vật lý rồi gộp vào LVM, sau đó lại cắt ra&quot;?</h3>
+<p>Thoạt nhìn, quy trình này có vẻ vòng vo, nhưng nó giải quyết hai bài toán sống còn của quản trị hệ thống. Có hai câu hỏi cần trả lời:</p>
+<table>
+<thead>
+<tr>
+<th>Câu hỏi</th>
+<th>Trả lời ngắn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vì sao vẫn phải chia phân vùng vật lý trước khi đưa vào LVM?</td>
+<td>Để <strong>khởi động được</strong> và để <strong>bảo vệ dữ liệu</strong></td>
+</tr>
+<tr>
+<td>Vì sao không dùng luôn phân vùng vật lý mà phải dùng LVM?</td>
+<td>Vì phân vùng vật lý <strong>quá cứng nhắc</strong>, LVM thì <strong>linh hoạt</strong></td>
+</tr>
+</tbody>
+</table>
+<h4>a) Lý do vẫn phải chia phân vùng vật lý trước khi đưa vào LVM</h4>
+<ul>
+<li>
+<p><strong>Phục vụ quá trình khởi động:</strong> Chương trình khởi động trên bo mạch chủ (BIOS) rất đơn giản: nó không hiểu được cấu trúc phức tạp của LVM, và cũng không có cơ chế tự &quot;chiếm chỗ&quot; trực tiếp trên một ổ cứng trống <code>/dev/sda</code> để lưu file khởi động. Nếu không tách riêng một phân vùng vật lý chuẩn (như <code>/dev/sda1</code> hoặc <code>/dev/sda2</code> dành cho <code>/boot</code>) để dựng &quot;hàng rào&quot; ranh giới rõ ràng, LVM sẽ coi toàn bộ ổ <code>/dev/sda</code> là tài nguyên của mình và ghi đè làm hỏng toàn bộ dữ liệu khởi động. Việc khoanh riêng một phân vùng đơn giản vừa giúp bảo vệ vùng khởi động khỏi LVM, vừa giúp BIOS dễ dàng tìm và đọc thẳng dữ liệu ngay khi bật nguồn.</p>
+<pre><code>KHÔNG chia phân vùng riêng                CÓ chia phân vùng riêng
+┌────────────────────────────────┐        ┌────────┬─────────────────────┐
+│ /dev/sda                       │        │ sda1   │ sda2               │
+│ LVM chiếm toàn bộ,             │        │ /boot  │ giao cho LVM       │
+│ ghi đè cả vùng khởi động ✗     │        │ (hàng  │ quản lý            │
+└────────────────────────────────┘        │ rào)   │                    │
+                                          └────────┴─────────────────────┘
+                                            ▲ BIOS đọc thẳng được ở đây
+</code></pre>
+</li>
+<li>
+<p><strong>An toàn dữ liệu:</strong> Việc chia phân vùng giúp đánh dấu rõ ràng phần ổ đĩa nào đang được LVM sử dụng, tránh trường hợp các hệ điều hành hoặc công cụ khác nhận nhầm ổ cứng là ổ trống và vô tình xóa sạch dữ liệu.</p>
+</li>
+</ul>
+<h4>b) Lý do không dùng luôn phân vùng vật lý mà phải dùng LVM</h4>
+<ul>
+<li>
+<p>Phân vùng vật lý truyền thống rất cứng nhắc và bắt buộc phải nằm liền kề nhau. Nếu ổ <code>/</code> (50GB) bị đầy trong khi ổ <code>/home</code> (150GB) còn dư, hoặc khi bạn cắm thêm ổ cứng mới, bạn không thể nối dung lượng cho <code>/</code> nếu không sao lưu và chia lại ổ từ đầu.</p>
+<pre><code>PHÂN VÙNG VẬT LÝ (cứng nhắc)
+┌──────────────────────────┬────────────────────────────────────────────┐
+│ /  50GB   ██████████ ĐẦY │ /home 150GB   ███░░░░░░░░░░░░ còn dư nhiều │
+└──────────────────────────┴────────────────────────────────────────────┘
+   ▲ muốn lấy bớt chỗ của /home sang /  →  phải sao lưu, xóa, chia lại từ đầu ✗
+
+LVM (linh hoạt, mở rộng nóng - không cần tắt server)
+Trước: [ / 50GB  ██████████ đầy ] [ /home 150GB  ███░░░░░░░ dư ]
+Sau  : [ / 80GB  ██████░░░░      ][ /home 120GB  ███░░░░░░░    ]   ✓ chỉ cần &quot;dịch vách ngăn&quot;
+</code></pre>
+</li>
+<li>
+<p><strong>LVM trừu tượng hóa phần cứng</strong> bằng cách băm nhỏ các phân vùng vật lý thành từng khối 4MB (<em>Physical Extents</em>) rồi đổ chung vào &quot;bể chứa&quot; VG. Từ đó, bạn có thể <strong>mở rộng nóng (Online Resize)</strong> dung lượng ổ đĩa mà không cần tắt server, <strong>gộp nhiều ổ cứng vật lý</strong> thành một thư mục lưu trữ duy nhất, và <strong>chụp ảnh dữ liệu (Snapshot)</strong> tức thời để backup an toàn.</p>
+<pre><code> Ổ cứng 1 (sda2)   : [4MB][4MB][4MB][4MB][4MB][4MB]  ─┐
+                                                        ├─► đổ chung vào &quot;bể chứa&quot; VG
+ Ổ cứng 2 (sdb1)   : [4MB][4MB][4MB][4MB]            ─┘        │
+                                                                ▼
+                                  LV &quot;/&quot;    = lấy 12 khối bất kỳ (có thể từ cả 2 ổ)
+                                  LV &quot;/home&quot;= lấy 38 khối bất kỳ
+                                  (còn khối trống → để dành mở rộng sau)
+</code></pre>
+</li>
+</ul>
+<blockquote>
+<p><strong>Đối chiếu thực tế &amp; Windows:</strong> Phân vùng vật lý giống như chia nhà bằng <strong>tường gạch cố định</strong> (ổ <code>C:\</code>, <code>D:\</code> cơ bản trên Windows) — chật thì phải đập đi xây lại. LVM giống như gom nhiều mảnh đất vào chung một sổ đỏ (VG) rồi dựng <strong>vách ngăn di động</strong> (LV) — cần mở rộng phòng nào chỉ việc dịch vách ngăn. Trên Windows, công nghệ tương đương LVM là <strong>Storage Spaces</strong> hoặc <strong>Dynamic Disk</strong>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Phân vùng vật lý</th>
+<th>LVM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ẩn dụ</td>
+<td>Tường gạch cố định</td>
+<td>Vách ngăn di động trên một sổ đỏ chung</td>
+</tr>
+<tr>
+<td>Đổi kích thước</td>
+<td>Phải sao lưu và chia lại từ đầu</td>
+<td>Mở rộng nóng, không cần tắt server</td>
+</tr>
+<tr>
+<td>Nhiều ổ cứng</td>
+<td>Mỗi ổ một phân vùng riêng, phải nằm liền kề</td>
+<td>Gộp thành một vùng lưu trữ duy nhất</td>
+</tr>
+<tr>
+<td>Snapshot</td>
+<td>Không có</td>
+<td>Chụp ảnh dữ liệu tức thời</td>
+</tr>
+<tr>
+<td>Tương đương Windows</td>
+<td>Ổ <code>C:\</code>, <code>D:\</code> cơ bản</td>
+<td>Storage Spaces / Dynamic Disk</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Phần 2: Quá trình khởi động (Boot)</h2>
+<p>Một câu hỏi tự nhiên được đặt ra: <em>Nếu toàn bộ hệ điều hành (thư mục <code>/</code>) nằm bên trong LVM, vậy làm sao máy tính đọc được nó lúc mới bật nguồn?</em></p>
+<p>Câu trả lời nằm ở chính phân vùng <code>/boot</code> chuẩn mà ta vừa tách riêng ở Phần 1. Nó là &quot;bậc thang đầu tiên&quot; dẫn máy tính vào được thế giới LVM:</p>
+<pre class="mermaid">flowchart TD
+    A[&quot;Bật nguồn&quot;] --&gt; B[&quot;BIOS/UEFI đọc thẳng phân vùng chuẩn&lt;br/&gt;/dev/sda1 (chứa /boot)&lt;br/&gt;vì bảng phân vùng chỉ ghi: từ khối A đến khối B&quot;]
+    B --&gt; C[&quot;Nạp nhân Linux và các thành phần khởi động&lt;br/&gt;(trong đó có Driver device-mapper)&quot;]
+    C --&gt; D[&quot;Driver device-mapper quét siêu dữ liệu (Metadata)&lt;br/&gt;và đọc bảng ánh xạ (Mapping Table)&quot;]
+    D --&gt; E[&quot;Ghép các mảnh 4MB rải rác&lt;br/&gt;thành ổ đĩa ảo liền mạch /dev/mapper/...&quot;]
+    E --&gt; F[&quot;Mount ổ LV này vào thư mục gốc /&quot;]
+    F --&gt; G[&quot;Hệ điều hành khởi động hoàn tất&quot;]
+</pre>
+<h3>Tại sao LVM bắt buộc phải có Driver?</h3>
+<p>Ở tầng vật lý, ổ cứng chỉ là một dãy tuyến tính các khối dữ liệu (Sector/Block). Với phân vùng chuẩn, bảng phân vùng chỉ ghi đơn giản: <em>&quot;Phân vùng 1 từ khối $A$ đến khối $B$&quot;</em> — BIOS/UEFI dễ dàng đọc được ngay.</p>
+<p>Ngược lại, LVM là một lớp phần mềm trừu tượng. Dữ liệu của một ổ LV bị xé nhỏ thành từng mảnh 4MB và nằm rải rác ở nhiều vị trí, thậm chí vắt ngang nhiều ổ cứng. Để đọc được, hệ thống cần <strong>Driver <code>device-mapper</code></strong> để quét siêu dữ liệu (Metadata), đọc bảng ánh xạ (Mapping Table) và ghép nối các mảnh rời rạc đó thành một ổ đĩa ảo liền mạch theo thời gian thực.</p>
+<pre><code> PHÂN VÙNG CHUẨN  (liền một khối - ai cũng đọc được)
+
+   [ khối A ═══════════════════════════════════ khối B ]
+         đọc tuần tự một mạch là xong
+
+
+ LVM  (bị xé nhỏ, rải rác - cần Driver ghép lại)
+
+   Ổ cứng 1:  [LV₁][xxx][LV₃][xxx][LV₅]
+   Ổ cứng 2:  [xxx][LV₂][xxx][LV₄][xxx]
+                  │
+                  ▼   Driver device-mapper + Mapping Table
+   Ổ ảo liền mạch:  [LV₁][LV₂][LV₃][LV₄][LV₅]   ← người dùng chỉ thấy thế này
+</code></pre>
+<blockquote>
+<p><strong>Ẩn dụ:</strong> Phân vùng vật lý như một cuốn sách in tuần tự từ trang 1 đến 100 — ai mở ra cũng đọc được. LVM như một bộ hồ sơ bị xé rời các trang, kẹp lẫn vào 3 chiếc cặp khác nhau kèm theo một tờ mật mã mục lục. Không có &quot;người phiên dịch&quot; (Driver LVM), máy tính chỉ thấy các bit 0 và 1 vô nghĩa.</p>
+</blockquote>
+<hr />
+<h2>Phần 3: Phân biệt bản chất của <code>Filesystem</code> và <code>Mounted on</code></h2>
+<p>Khi hệ điều hành đã khởi động xong, hai khái niệm quan trọng nhất bạn cần nắm rõ để quản lý dữ liệu là <code>Filesystem</code> và <code>Mounted on</code>. Đây là hai thực thể tách biệt hoàn toàn:</p>
+<pre><code>   &quot;Mounted on&quot;                        &quot;Filesystem&quot;
+   Đường để đi vào                     Cái đang chứa dữ liệu
+   ┌────────────────┐   hệ điều hành   ┌─────────────────────────────┐
+   │  /root/home2   │ ───────────────► │ /dev/mapper/centos_old-home │
+   │  (thư mục)     │  tự điều hướng   │ (ổ LVM thật, 223G)          │
+   └────────────────┘                  └─────────────────────────────┘
+     cánh cửa có biển tên                 căn kho thật (100 m²)
+</code></pre>
+<ul>
+<li>
+<p><strong><code>Filesystem</code> (Cái gì đang chứa dữ liệu?):</strong> Là nguồn lưu trữ thực tế chứa các bit 0 và 1 (phân vùng ổ cứng, ổ LVM, vùng RAM <code>tmpfs</code>, hay file nén). Nếu chưa được mount, người dùng không thể tương tác với nó.</p>
+</li>
+<li>
+<p><strong><code>Mounted on</code> (Đường nào để đi vào đó?):</strong> Là một thư mục trên cây thư mục Linux được chọn làm <strong>điểm gắn kết (Mount Point)</strong>. Mọi thao tác đọc/ghi vào thư mục này sẽ được hệ điều hành tự động điều hướng xuống <code>Filesystem</code> tương ứng.</p>
+</li>
+</ul>
+<blockquote>
+<p><strong>Ẩn dụ &amp; Đối chiếu Windows:</strong> <code>Filesystem</code> giống như <strong>căn phòng kho thật</strong> (rộng $100\text{ m}^2$), còn <code>Mounted on</code> là <strong>cánh cửa có gắn biển tên</strong> dẫn vào kho. Trên Windows, khi bạn cắm một chiếc USB: bản thân chiếc USB vật lý là <code>Filesystem</code>, còn ký tự <strong><code>E:\</code></strong> mà Windows gán cho nó chính là <code>Mounted on</code>.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Ẩn dụ</th>
+<th>Windows (cắm USB)</th>
+<th>Linux (ví dụ Server 2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Filesystem</code></td>
+<td>Căn kho thật</td>
+<td>Chiếc USB vật lý</td>
+<td><code>/dev/mapper/centos_old-home</code></td>
+</tr>
+<tr>
+<td><code>Mounted on</code></td>
+<td>Cánh cửa có biển tên</td>
+<td>Ký tự <code>E:\</code></td>
+<td><code>/root/home2</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ví dụ thực tế từ log Server 2:</strong></p>
+<pre><code>Filesystem                      Size  Used Avail Use% Mounted on
+/dev/mapper/centos_old-home     223G  154G   69G  70% /root/home2
+^^^^^^^^^^^^^^^^^^^^^^^^^^^                           ^^^^^^^^^^^
+Căn kho thật: nguồn chứa dữ liệu                      Cánh cửa: điểm gắn kết
+</code></pre>
+<p>Khi bạn truy cập <code>/root/home2</code> và chép một file 10GB vào đó, dữ liệu <strong>không tốn dung lượng</strong> của phân vùng <code>/</code> (50GB) mà đi thẳng xuống phân vùng <code>centos_old-home</code> (223GB). Nếu bạn gỡ gắn kết (<code>umount /root/home2</code>), thư mục <code>/root/home2</code> sẽ trống rỗng, nhưng 154GB dữ liệu vẫn nằm nguyên vẹn trong <code>Filesystem</code> và có thể gắn vào một thư mục khác bất cứ lúc nào.</p>
+<pre><code>  ĐANG MOUNT                                   SAU KHI  umount /root/home2
+
+  Bạn chép file 10GB                           Bạn mở /root/home2
+        │                                             │
+        ▼                                             ▼
+  /root/home2  ──►  centos_old-home (223G)      /root/home2  → trống rỗng
+                    ├─ 154G dữ liệu                     (cánh cửa còn, nhưng không dẫn đi đâu)
+                    └─ phân vùng &quot;/&quot; (50G)
+                       KHÔNG bị tốn dung lượng    centos_old-home (223G) → 154G vẫn nguyên vẹn,
+                                                  có thể mount vào thư mục khác bất cứ lúc nào
+</code></pre>
+<hr />
+<h2>Phần 4: Đọc hiểu lệnh <code>df -h</code> và 4 nhóm hệ thống tệp trong log</h2>
+<p>Lệnh <strong><code>df</code> (Disk Free)</strong> truy vấn hệ điều hành để thống kê dung lượng của tất cả các hệ thống tệp đang được mount, còn cờ <strong><code>-h</code> (Human-readable)</strong> tự động quy đổi dung lượng sang đơn vị dễ đọc (K, M, G).</p>
+<h3>4.1. Ý nghĩa các cột trong bảng kết quả</h3>
+<pre><code> Filesystem                    Size  Used Avail Use% Mounted on
+ /dev/mapper/centos_old-home   223G  154G   69G  70% /root/home2
+     │                           │     │     │    │       │
+     │                           │     │     │    │       └─ Thư mục gắn kết trên cây Linux
+     │                           │     │     │    └───────── Tỷ lệ % đã dùng
+     │                           │     │     └────────────── Còn trống cho người dùng thường
+     │                           │     └──────────────────── Đã sử dụng
+     │                           └────────────────────────── Tổng dung lượng được cấp phát
+     └────────────────────────────────────────────────────── Nguồn lưu trữ thực tế
+</code></pre>
+<ul>
+<li>
+<p><strong><code>Filesystem</code>:</strong> Nguồn lưu trữ thực tế.</p>
+</li>
+<li>
+<p><strong><code>Size</code>:</strong> Tổng dung lượng được cấp phát.</p>
+</li>
+<li>
+<p><strong><code>Used</code>:</strong> Dung lượng đã sử dụng.</p>
+</li>
+<li>
+<p><strong><code>Avail</code>:</strong> Dung lượng còn trống cho người dùng thường. <em>(Lưu ý: Với định dạng <code>ext4</code>, Linux mặc định giữ riêng</em> $\approx 5\%$ <em>dung lượng cho tài khoản <code>root</code> để tránh sập hệ thống khi đầy đĩa, do đó <code>Used + Avail</code> có thể nhỏ hơn <code>Size</code>).</em></p>
+<pre><code>Size ┌───────────────────────────────┬──────────────────┬───────────┐
+     │ Used (đã dùng)                │ Avail (còn trống)│ ≈5% root  │
+     └───────────────────────────────┴──────────────────┴───────────┘
+→ Used + Avail &lt; Size   (phần ≈5% được giữ riêng cho tài khoản root)
+</code></pre>
+</li>
+<li>
+<p><strong><code>Use%</code>:</strong> Tỷ lệ phần trăm dung lượng đã dùng.</p>
+</li>
+<li>
+<p><strong><code>Mounted on</code>:</strong> Thư mục gắn kết trên cây thư mục Linux.</p>
+</li>
+</ul>
+<h3>4.2. Tổng quan 4 nhóm hệ thống tệp xuất hiện trong log</h3>
+<p>Mỗi dòng của <code>df -h</code> thuộc về một trong 4 nhóm sau. Nhìn theo &quot;chất liệu&quot; mà chúng được làm từ:</p>
+<pre class="mermaid">flowchart TB
+    DF[&quot;Mọi dòng trong df -h&quot;]
+    DF --&gt; G1[&quot;Nhóm 1&lt;br/&gt;Ổ đĩa lưu trữ thật&lt;br/&gt;(vật lý và LVM)&quot;]
+    DF --&gt; G2[&quot;Nhóm 2&lt;br/&gt;Chạy trên RAM&lt;br/&gt;(tmpfs, devtmpfs, udev)&quot;]
+    DF --&gt; G3[&quot;Nhóm 3&lt;br/&gt;Ổ đĩa ảo từ file nén&lt;br/&gt;(/dev/loopX)&quot;]
+    DF --&gt; G4[&quot;Nhóm 4&lt;br/&gt;Ổ đĩa ảo của Docker&lt;br/&gt;(/dev/dm-7)&quot;]
+</pre>
+<table>
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Thường thấy</th>
+<th>Lấy dung lượng từ đâu</th>
+<th>Điểm cần nhớ</th>
+<th>Tương đương Windows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. Ổ đĩa thật</strong></td>
+<td><code>/dev/sda1</code>, <code>/dev/mapper/...</code></td>
+<td>Ổ cứng</td>
+<td>Chứa nhân, hệ điều hành, dữ liệu người dùng</td>
+<td>Ổ <code>C:\</code>, <code>D:\</code>, phân vùng EFI/System Reserved</td>
+</tr>
+<tr>
+<td><strong>2. Chạy trên RAM</strong></td>
+<td><code>tmpfs</code>, <code>devtmpfs</code>, <code>udev</code></td>
+<td>RAM</td>
+<td>Cực nhanh, mất dữ liệu khi tắt máy</td>
+<td>Device Manager (riêng với <code>/dev</code>)</td>
+</tr>
+<tr>
+<td><strong>3. Ổ ảo từ file nén</strong></td>
+<td><code>/dev/loopX</code></td>
+<td>File nén SquashFS (Snap)</td>
+<td>Chỉ đọc, luôn báo <code>100%</code></td>
+<td>Mount file <code>.iso</code></td>
+</tr>
+<tr>
+<td><strong>4. Ổ ảo của Docker</strong></td>
+<td><code>/dev/dm-7</code></td>
+<td>Storage driver <code>devicemapper</code></td>
+<td>Cấp riêng cho một Container</td>
+<td>(không có tương đương trực tiếp)</td>
+</tr>
+</tbody>
+</table>
+<h3>4.3. Chi tiết từng nhóm</h3>
+<h4>Nhóm 1 — Ổ đĩa lưu trữ thật (Vật lý &amp; LVM)</h4>
+<ul>
+<li>
+<p><code>/dev/sda1</code>, <code>/dev/sda2</code> gắn vào <code>/boot</code>: Chứa nhân hệ điều hành và bộ nạp khởi động (tương đương phân vùng ẩn EFI/System Reserved trên Windows).</p>
+</li>
+<li>
+<p><code>/dev/mapper/...</code> gắn vào <code>/</code>: Phân vùng LVM chứa hệ điều hành và cây thư mục gốc (tương đương ổ <code>C:\</code>).</p>
+</li>
+<li>
+<p><code>/dev/mapper/centos-home</code> gắn vào <code>/home</code>: Phân vùng LVM tách riêng cho dữ liệu người dùng (tương đương tách <code>C:\Users\</code> sang ổ <code>D:\</code>).</p>
+</li>
+</ul>
+<h4>Nhóm 2 — Hệ thống tệp chạy trên RAM (<code>tmpfs</code>, <code>devtmpfs</code>, <code>udev</code>)</h4>
+<ul>
+<li>
+<p>Không chiếm ổ cứng mà lấy trực tiếp từ <strong>RAM</strong> (tốc độ cực nhanh, mất dữ liệu khi tắt máy). Linux mặc định cấp giới hạn tối đa bằng <strong>50% tổng RAM vật lý</strong> cho các phân vùng này.</p>
+</li>
+<li>
+<p><code>/dev</code> (<code>udev</code> hoặc <code>devtmpfs</code>): Chứa các file đại diện cho phần cứng đang kết nối (tương đương <strong>Device Manager</strong> trên Windows).</p>
+</li>
+<li>
+<p><code>/run</code>, <code>/run/lock</code>, <code>/dev/shm</code>: Chứa dữ liệu tạm của tiến trình hệ thống và bộ nhớ chia sẻ (Shared Memory) giữa các ứng dụng.</p>
+</li>
+<li>
+<p><code>/run/user/&lt;UID&gt;</code>: Không gian RAM tạm cấp riêng cho từng phiên đăng nhập người dùng (mặc định bằng <strong>10% tổng RAM</strong>).</p>
+</li>
+</ul>
+<p>Minh họa với một máy có RAM 40 GB (chính là Server 2):</p>
+<pre><code>Tổng RAM vật lý = 40 GB
+┌─────────────────────────────────────────────────────────────────────┐
+│ █████████████████████████████ 50% = 20G   → tmpfs (giới hạn tối đa) │
+│ ███████ 10% = 4.0G                         → /run/user/&lt;UID&gt;        │
+│ ░░░░░░░░░░░░░░░░ phần còn lại dành cho ứng dụng, hệ điều hành...    │
+└─────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<h4>Nhóm 3 — Ổ đĩa ảo từ file nén (<code>/dev/loopX</code>)</h4>
+<ul>
+<li>
+<p>Trình quản lý gói <strong>Snap</strong> đóng gói mỗi ứng dụng (<code>core20</code>, <code>core24</code>, <code>certbot</code>, <code>tailscale</code>) thành một file nén chỉ đọc (SquashFS) và mount qua thiết bị ảo <code>loop</code> — giống hệt việc double-click mount file <strong><code>.iso</code></strong> trên Windows.</p>
+</li>
+<li>
+<p>Vì là file nén cố định chỉ đọc, dung lượng luôn báo <strong><code>100%</code></strong> và <code>Avail = 0</code>. Đây là trạng thái hoàn toàn bình thường, không phải lỗi đầy ổ cứng.</p>
+</li>
+</ul>
+<pre><code>  File nén ứng dụng (SquashFS, chỉ đọc)  ──►  thiết bị ảo /dev/loopX  ──►  thư mục /snap/&lt;tên-app&gt;/...
+  (giống file .iso trên Windows)                                           Use% = 100%, Avail = 0  ✓ bình thường
+</code></pre>
+<h4>Nhóm 4 — Ổ đĩa ảo của Docker (<code>/dev/dm-7</code>)</h4>
+<ul>
+<li>Gắn vào <code>/var/lib/docker/devicemapper/mnt/...</code> (10G): Là phân vùng lưu trữ ảo do Docker tạo ra thông qua storage driver <code>devicemapper</code> để cấp riêng cho một Container đang chạy.</li>
+</ul>
+<hr />
+<h2>Phần 5: Thực hành đối chiếu — Giải mã sự khác biệt giữa Server 1 và Server 2</h2>
+<p>Áp dụng toàn bộ kiến thức ở trên vào hai ảnh log thực tế, chúng ta có thể &quot;đọc vị&quot; chính xác cấu hình phần cứng, hệ điều hành và tình trạng sức khỏe của từng máy chủ.</p>
+<h3>5.1. Hình dung cấu trúc phân vùng của hai máy</h3>
+<pre><code> SERVER 1  (Ubuntu)                              SERVER 2  (CentOS)
+
+ /  ───► một phân vùng duy nhất 97G              /          ───► 50G
+         (hệ điều hành + dữ liệu chung một chỗ)  /home      ───► 145G
+                                                 /root/home1 ───► centos_old-root 150G  (ổ cũ)
+                                                 /root/home2 ───► centos_old-home 223G  (ổ cũ)
+                                                 + Docker (devicemapper /dev/dm-7)
+ + tailscale (Snap)
+</code></pre>
+<h3>5.2. Bảng đối chiếu chi tiết</h3>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Server 1 (Ubuntu)</th>
+<th>Server 2 (CentOS)</th>
+<th>Nguyên nhân kỹ thuật</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Hệ điều hành</strong></td>
+<td><strong>Ubuntu</strong></td>
+<td><strong>CentOS</strong></td>
+<td>Thể hiện qua tên LVM (<code>ubuntu--vg</code> vs <code>centos-root</code>), trình quản lý thiết bị (<code>udev</code> vs <code>devtmpfs</code>) và đường dẫn mount Snap (<code>/snap/...</code> vs <code>/var/lib/snapd/snap/...</code>).</td>
+</tr>
+<tr>
+<td><strong>Dung lượng RAM vật lý</strong></td>
+<td>$\approx 10\text{ GB}$ (<code>tmpfs</code> = 4.9G, <code>/run/user</code> = 1000M)</td>
+<td>$\approx 40\text{ GB}$ (<code>tmpfs</code> = 20G, <code>/run/user</code> = 4.0G)</td>
+<td>Linux tự động cấp dung lượng tối đa cho <code>tmpfs</code> bằng 50% RAM và <code>/run/user</code> bằng 10% RAM vật lý.</td>
+</tr>
+<tr>
+<td><strong>Cấu trúc phân vùng</strong></td>
+<td>Gộp tất cả vào 1 phân vùng <code>/</code> duy nhất (97G).</td>
+<td>Tách riêng <code>/</code> (50G) và <code>/home</code> (145G).</td>
+<td>Quy chuẩn cài đặt mặc định khác nhau: Ubuntu Server thường gộp chung, còn CentOS tách riêng <code>/home</code> để dữ liệu người dùng không làm tràn ổ hệ điều hành.</td>
+</tr>
+<tr>
+<td><strong>Ổ đĩa cũ / Phụ</strong></td>
+<td>Không có.</td>
+<td>Có thêm <code>centos_old-root</code> (150G) tại <code>/root/home1</code> và <code>centos_old-home</code> (223G) tại <code>/root/home2</code>.</td>
+<td>Server 2 được gắn thêm ổ cứng từ một hệ thống CentOS cũ để giữ lại hoặc di chuyển dữ liệu.</td>
+</tr>
+<tr>
+<td><strong>Dịch vụ chạy kèm</strong></td>
+<td>Có <code>tailscale</code> (Snap). Không có Docker devicemapper.</td>
+<td>Có <strong>Docker</strong> chạy driver <code>devicemapper</code> (<code>/dev/dm-7</code>).</td>
+<td>Khác biệt về phần mềm và kiến trúc triển khai ứng dụng trên từng server.</td>
+</tr>
+<tr>
+<td><strong>Tình trạng dung lượng</strong></td>
+<td><strong>Nguy hiểm:</strong> <code>/</code> đã đầy <strong>99%</strong> (91G/97G, chỉ còn 1.1G).</td>
+<td><strong>Cảnh báo nhẹ:</strong> <code>/home</code> đã dùng <strong>93%</strong> (135G/145G), <code>/</code> vẫn trống nhiều (58%).</td>
+<td>Server 1 đang có nguy cơ treo dịch vụ hoặc lỗi không thể ghi log nếu không dọn dẹp hoặc mở rộng ổ LVM ngay lập tức.</td>
+</tr>
+</tbody>
+</table>
+<h3>5.3. Nhìn nhanh tình trạng dung lượng</h3>
+<pre><code> SERVER 1   /      [███████████████████▉] 99%   91G / 97G, còn 1.1G   ⛔ NGUY HIỂM
+                    → dọn dẹp hoặc mở rộng LV ngay (LVM cho phép mở rộng nóng)
+
+ SERVER 2   /home  [██████████████████░░] 93%   135G / 145G           ⚠ Cảnh báo nhẹ
+</code></pre>
+<hr />
+<h2>Phần 6: Soi cây thiết bị khối với <code>lsblk -f</code> và giải mã <code>FSTYPE</code></h2>
+<p>Ở Phần 4 và Phần 5, <code>df -h</code> giúp ta kiểm tra dung lượng của các hệ thống tệp <strong>đang được mount</strong>. Tuy nhiên, <code>df -h</code> không cho biết các ổ LVM nằm trên ổ cứng vật lý nào, hay trên máy còn những phân vùng chưa mount và phân vùng swap nào. Để nhìn toàn cảnh kiến trúc lưu trữ trên Server 2 theo đúng quan hệ cha – con, ta dùng lệnh <code>lsblk -f</code>.</p>
+<h3>6.1. Bản chất lệnh <code>lsblk -f</code></h3>
+<ul>
+<li><strong><code>lsblk</code> (List Block Devices):</strong> Truy vấn trực tiếp nhân Linux (qua <code>/sys/block</code>) để vẽ cây phân cấp của toàn bộ thiết bị khối — gồm ổ cứng vật lý, phân vùng, ổ đĩa logic LVM và ổ ảo <code>loop</code>. Khác với <code>df -h</code> chỉ hiển thị các phân vùng đang được mount, <code>lsblk</code> liệt kê <strong>tất cả</strong> thiết bị khối kể cả những phân vùng chưa mount hoặc không chứa hệ thống tệp thông thường (như <code>swap</code>, <code>LVM2_member</code>).</li>
+<li><strong>Cờ <code>-f</code> (<code>--fs</code>):</strong> Hiển thị thêm thông tin về lớp hệ thống tệp trên từng thiết bị khối qua 5 cột:
+<ul>
+<li><strong><code>NAME</code>:</strong> Tên thiết bị và quan hệ cha – con theo cây (Ổ cứng vật lý → Phân vùng → Logical Volume).</li>
+<li><strong><code>FSTYPE</code>:</strong> Định dạng dữ liệu (hoặc chữ ký quản lý lưu trữ) ghi trên thiết bị đó (<code>xfs</code>, <code>ext4</code>, <code>swap</code>, <code>squashfs</code>, <code>LVM2_member</code>...).</li>
+<li><strong><code>LABEL</code>:</strong> Nhãn tên do người dùng tự đặt để dễ nhận diện (trong ảnh log đều để trống).</li>
+<li><strong><code>UUID</code> (Universally Unique Identifier):</strong> Mã định danh duy nhất gắn cố định với từng phân vùng/hệ thống tệp. Linux dùng UUID trong <code>/etc/fstab</code> thay vì tên <code>sda</code>/<code>sdb</code> để tránh lỗi mount nhầm nếu thứ tự nhận ổ cứng thay đổi khi khởi động lại.</li>
+<li><strong><code>MOUNTPOINT</code>:</strong> Thư mục đang gắn kết trên cây <code>/</code> (để trống nghĩa là chưa mount; hiển thị <code>[SWAP]</code> nếu đang kích hoạt làm bộ nhớ ảo).</li>
+</ul>
+</li>
+</ul>
+<h3>6.2. Giải mã chi tiết các định dạng <code>FSTYPE</code></h3>
+<p>Cột <code>FSTYPE</code> cho biết cách nhân Linux diễn giải và tổ chức dữ liệu bên dưới mỗi thiết bị khối. Không phải mọi giá trị trong <code>FSTYPE</code> đều là hệ thống tệp chứa thư mục/file thông thường — một số là vùng bộ nhớ ảo hoặc siêu dữ liệu để giao cho tầng quản lý khác (như LVM).</p>
+<table>
+<thead>
+<tr>
+<th><code>FSTYPE</code></th>
+<th>Bản chất &amp; Vai trò</th>
+<th>Khả năng mount</th>
+<th>Đặc điểm kỹ thuật &amp; Lưu ý vận hành</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>xfs</code></strong></td>
+<td>Hệ thống tệp ghi nhật ký (journaling) 64-bit hiệu năng cao; <strong>mặc định trên CentOS 7+, RHEL, Rocky/AlmaLinux</strong> (như Server 2).</td>
+<td>Mount trực tiếp vào cây thư mục (<code>/</code>, <code>/home</code>, <code>/boot</code>).</td>
+<td>Tối ưu cho file lớn, phân vùng dung lượng cao và đọc/ghi song song. Hỗ trợ <strong>mở rộng nóng</strong> (<code>xfs_growfs</code>) rất tốt cùng LVM nhưng <strong>không thể thu nhỏ (shrink)</strong> — muốn giảm dung lượng bắt buộc phải backup, tạo lại và khôi phục. Không giữ mặc định 5% cho <code>root</code> như <code>ext4</code>.</td>
+</tr>
+<tr>
+<td><strong><code>ext4</code></strong></td>
+<td>Hệ thống tệp ghi nhật ký phổ biến nhất trên Linux; <strong>mặc định trên Ubuntu/Debian</strong> (như Server 1).</td>
+<td>Mount trực tiếp vào cây thư mục.</td>
+<td>Ổn định, đa dụng, hỗ trợ cả <strong>mở rộng lẫn thu nhỏ</strong> (<code>resize2fs</code>, thu nhỏ khi offline). Mặc định giữ riêng $\approx 5\%$ dung lượng cho <code>root</code> để hệ thống không treo khi đĩa đầy (nên <code>Used + Avail &lt; Size</code> trong <code>df -h</code>).</td>
+</tr>
+<tr>
+<td><strong><code>swap</code></strong></td>
+<td>Vùng <strong>bộ nhớ ảo trên ổ cứng</strong>, không có cấu trúc cây thư mục hay file người dùng.</td>
+<td>Không mount vào thư mục; kích hoạt bằng <code>swapon</code> (hiện <code>[SWAP]</code>).</td>
+<td>Khi RAM vật lý đầy, nhân Linux đẩy các trang nhớ ít dùng sang <code>swap</code> để tránh lỗi hết bộ nhớ (OOM Killer). Nếu cột <code>MOUNTPOINT</code> để trống, phân vùng swap đó hiện không được hệ điều hành sử dụng.</td>
+</tr>
+<tr>
+<td><strong><code>LVM2_member</code></strong></td>
+<td><strong>Siêu dữ liệu (metadata) của LVM2</strong>, đánh dấu thiết bị là một <strong>Physical Volume (PV)</strong> thuộc tầng 3.</td>
+<td><strong>Không mount trực tiếp</strong> (cột <code>MOUNTPOINT</code> luôn trống).</td>
+<td>Thiết bị được bàn giao cho LVM quản lý (<code>pvcreate</code>) để gộp vào Volume Group. Chính các Logical Volume (LV) cắt ra bên dưới nó mới được định dạng thành <code>xfs</code>, <code>ext4</code> hoặc <code>swap</code>.</td>
+</tr>
+<tr>
+<td><strong><code>squashfs</code></strong></td>
+<td>Hệ thống tệp <strong>nén và chỉ đọc (read-only)</strong>, tối ưu dung lượng lưu trữ và tính toàn vẹn gói.</td>
+<td>Mount qua thiết bị ảo <code>/dev/loopX</code>.</td>
+<td>Được <strong>Snap</strong> dùng để đóng gói ứng dụng (<code>snapd</code>, <code>core20</code>, <code>core24</code>, <code>certbot</code>) và phổ biến trong Live ISO. Vì không thể ghi thêm dữ liệu, <code>df -h</code> luôn báo <code>Use% = 100%</code>, <code>Avail = 0</code>.</td>
+</tr>
+<tr>
+<td><strong><code>vfat</code></strong> <em>(tham khảo thêm)</em></td>
+<td>Định dạng FAT32 chuẩn dùng cho phân vùng khởi động UEFI (<code>/boot/efi</code>).</td>
+<td>Mount tại <code>/boot/efi</code>.</td>
+<td>Firmware UEFI đọc trực tiếp được FAT32 mà không cần driver bổ sung — tương tự vai trò mở đường của <code>/boot</code> chuẩn ở Phần 2.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Quy tắc đọc nhanh <code>FSTYPE</code>:</strong> Thấy <code>xfs</code>/<code>ext4</code> là ổ chứa dữ liệu thật; thấy <code>LVM2_member</code> là nguyên liệu thô giao cho LVM (phải nhìn xuống các nhánh LV con bên dưới); thấy <code>swap</code> là vùng RAM ảo trên đĩa; thấy <code>squashfs</code> là gói nén chỉ đọc của Snap.</p>
+</blockquote>
+<h3>6.3. Phân tích chi tiết kết quả <code>lsblk -f</code> trên Server 2</h3>
+<figure class="fig"><pre class="term"><code>➜ ~ lsblk -f
+NAME                  FSTYPE       LABEL UUID                                   MOUNTPOINT
+fd0
+sda
+├─sda1                xfs                a1b2xxxx-xxxx-4000-8000-xxxxxxxx0001   /boot
+└─sda2                LVM2_member        PV1a2b-xxxx-xxxx-xxxx-xxxx-xxxx-000001
+  ├─centos-root       xfs                a1b2xxxx-xxxx-4000-8000-xxxxxxxx0002   /
+  ├─centos-swap       swap               a1b2xxxx-xxxx-4000-8000-xxxxxxxx0003   [SWAP]
+  └─centos-home       xfs                a1b2xxxx-xxxx-4000-8000-xxxxxxxx0004   /home
+sdb
+├─sdb1                xfs                b2c3xxxx-xxxx-4000-8000-xxxxxxxx0001
+└─sdb2                LVM2_member        PV2b3c-xxxx-xxxx-xxxx-xxxx-xxxx-000002
+  ├─centos_old-swap   swap               b2c3xxxx-xxxx-4000-8000-xxxxxxxx0002
+  ├─centos_old-home   xfs                e2c0xxxx-xxxx-45c4-85a1-xxxxxxxx44f4   /root/home2
+  └─centos_old-root   xfs                ad12xxxx-xxxx-42f3-46e4-xxxxxxxx4af8   /root/home1
+sdc                   LVM2_member        PV3c4d-xxxx-xxxx-xxxx-xxxx-xxxx-000003
+├─centos_old-home     xfs                e2c0xxxx-xxxx-45c4-85a1-xxxxxxxx44f4   /root/home2
+└─centos_old-root     xfs                ad12xxxx-xxxx-42f3-46e4-xxxxxxxx4af8   /root/home1
+sr0
+loop0                 squashfs                                                  /var/lib/snapd/snap/snapd/28254
+loop1                 xfs                981axxxx-xxxx-4d0c-88d7-xxxxxxxxb084
+└─docker-253:0-983836-pool
+  └─docker-253:0-983836-1d686e9a...&lt;redacted&gt;
+                      xfs                981axxxx-xxxx-4d0c-88d7-xxxxxxxxb084   /var/lib/docker/devicemapper/mnt/1d6...
+loop2                 squashfs                                                  /var/lib/snapd/snap/core24/2307
+loop3                 squashfs                                                  /var/lib/snapd/snap/certbot/5988
+loop4                 squashfs                                                  /var/lib/snapd/snap/core/17292
+loop5
+└─docker-253:0-983836-pool
+  └─docker-253:0-983836-1d686e9a...&lt;redacted&gt;
+                      xfs                981axxxx-xxxx-4d0c-88d7-xxxxxxxxb084   /var/lib/docker/devicemapper/mnt/1d6...
+loop6                 squashfs                                                  /var/lib/snapd/snap/core20/2922
+loop7                 squashfs                                                  /var/lib/snapd/snap/core/17284
+loop8                 squashfs                                                  /var/lib/snapd/snap/core24/2124
+loop9                 squashfs                                                  /var/lib/snapd/snap/snapd/28332
+loop10                squashfs                                                  /var/lib/snapd/snap/core20/3015
+loop11                squashfs                                                  /var/lib/snapd/snap/certbot/6005</code></pre><figcaption>Hình 2. Kết quả chạy <code>lsblk -f</code> trên Server 2 (CentOS, đã ẩn danh <code>UUID</code> và container ID), hiển thị đầy đủ cây thiết bị khối, <code>FSTYPE</code>, <code>UUID</code> và <code>MOUNTPOINT</code>.</figcaption></figure>
+<p>Quan sát cây thiết bị khối ở Hình 2, toàn bộ hệ thống lưu trữ của Server 2 được chia thành 4 nhóm rõ rệt:</p>
+<h4>Nhóm 1: Thiết bị ảo mặc định của máy ảo (<code>fd0</code>, <code>sr0</code>)</h4>
+<ul>
+<li><strong><code>fd0</code></strong> (ổ đĩa mềm) và <strong><code>sr0</code></strong> (ổ đĩa quang CD/DVD): Không có <code>FSTYPE</code>, <code>UUID</code> hay <code>MOUNTPOINT</code> vì không có đĩa nào được nạp vào. Đây là thiết bị phần cứng ảo mặc định của môi trường ảo hóa (VMware/KVM).</li>
+</ul>
+<h4>Nhóm 2: Ổ cứng chính của hệ điều hành hiện tại (<code>sda</code>)</h4>
+<ul>
+<li><strong><code>sda1</code> (<code>xfs</code>, mount tại <code>/boot</code>):</strong> Phân vùng vật lý chuẩn, tách riêng khỏi LVM để BIOS/UEFI đọc trực tiếp nhân Linux khi bật máy.</li>
+<li><strong><code>sda2</code> (<code>LVM2_member</code>, không có <code>MOUNTPOINT</code>):</strong> Được đánh dấu là Physical Volume (PV) của LVM nên không mount trực tiếp mà chia thành 3 Logical Volume (LV) con bên dưới:
+<ul>
+<li><strong><code>centos-root</code> (<code>xfs</code>, <code>/</code>):</strong> Phân vùng hệ điều hành hiện tại.</li>
+<li><strong><code>centos-swap</code> (<code>swap</code>, <code>[SWAP]</code>):</strong> Phân vùng bộ nhớ ảo trên ổ cứng, đang được nhân Linux kích hoạt sử dụng.</li>
+<li><strong><code>centos-home</code> (<code>xfs</code>, <code>/home</code>):</strong> Phân vùng lưu trữ dữ liệu chính.</li>
+</ul>
+</li>
+</ul>
+<h4>Nhóm 3: Hai ổ cứng của hệ điều hành CentOS cũ (<code>sdb</code> và <code>sdc</code>)</h4>
+<ul>
+<li><strong><code>sdb1</code> (<code>xfs</code>, không có <code>MOUNTPOINT</code>):</strong> Phân vùng <code>/boot</code> cũ. Không được mount vì máy chủ đang khởi động từ <code>sda1</code>.</li>
+<li><strong><code>sdb2</code> (<code>LVM2_member</code>):</strong> Physical Volume thứ nhất của Volume Group cũ (<code>centos_old</code>), chứa 3 LV:
+<ul>
+<li><strong><code>centos_old-swap</code> (<code>swap</code>, không có <code>MOUNTPOINT</code>):</strong> Phân vùng swap cũ. Vì cột <code>MOUNTPOINT</code> trống (không hiện <code>[SWAP]</code>), hệ điều hành hiện tại <strong>không</strong> sử dụng phân vùng này.</li>
+<li><strong><code>centos_old-home</code> (<code>xfs</code>, <code>/root/home2</code>)</strong> và <strong><code>centos_old-root</code> (<code>xfs</code>, <code>/root/home1</code>)</strong>: Hai LV dữ liệu cũ đang được mount tạm để giữ/di chuyển dữ liệu.</li>
+</ul>
+</li>
+<li><strong><code>sdc</code> (<code>LVM2_member</code>, không chia phân vùng con <code>sdc1</code>):</strong> Toàn bộ ổ cứng vật lý <code>sdc</code> được nạp thẳng làm Physical Volume thứ hai cho cùng Volume Group <code>centos_old</code>.</li>
+<li><strong>Vì sao <code>centos_old-home</code> và <code>centos_old-root</code> xuất hiện lặp lại dưới cả <code>sdb2</code> và <code>sdc</code>?</strong>
+<ul>
+<li>Quan sát cột <code>UUID</code>: Cả hai vị trí đều có chung UUID (<code>e2c0xxxx...</code> cho <code>centos_old-home</code> và <code>ad12xxxx...</code> cho <code>centos_old-root</code>).</li>
+<li>Đây <strong>không phải</strong> dữ liệu bị nhân đôi. Vì Volume Group <code>centos_old</code> gộp chung cả <code>sdb2</code> và <code>sdc</code>, các khối dữ liệu 4MB của hai LV này nằm rải rác trên cả hai ổ vật lý. Lệnh <code>lsblk</code> hiển thị theo quan hệ phụ thuộc cha – con nên liệt kê LV đó dưới cả hai ổ cha.</li>
+</ul>
+</li>
+</ul>
+<h4>Nhóm 4: Thiết bị khối ảo từ file (<code>loop0</code> – <code>loop11</code>)</h4>
+<p>Thiết bị <code>loop</code> cho phép nhân Linux coi một file thông thường trên ổ cứng như một ổ đĩa thật để mount vào cây thư mục. Trong kết quả có 2 loại:</p>
+<ul>
+<li><strong>Các gói ứng dụng Snap (<code>loop0</code>, <code>loop2</code>, <code>loop3</code>, <code>loop4</code>, <code>loop6</code>–<code>loop11</code>):</strong> Có <code>FSTYPE</code> là <code>squashfs</code> (hệ thống tệp nén, chỉ đọc), mount vào <code>/var/lib/snapd/snap/...</code> (<code>snapd</code>, <code>core20</code>, <code>core24</code>, <code>certbot</code>).</li>
+<li><strong>Ổ đĩa ảo của Docker (<code>loop1</code> và <code>loop5</code>):</strong>
+<ul>
+<li>Docker trên CentOS này đang chạy storage driver <code>devicemapper</code> ở chế độ <code>loop-lvm</code>. Cơ chế này tạo ra 2 file ảo gắn vào <code>loop1</code> (chứa dữ liệu) và <code>loop5</code> (chứa siêu dữ liệu).</li>
+<li>Cả hai cùng gộp vào chung một pool (<code>docker-253:0-983836-pool</code>) để cấp ra một ổ đĩa ảo định dạng <code>xfs</code> (UUID <code>981axxxx...</code>, mount tại <code>/var/lib/docker/devicemapper/mnt/1d6...</code>) cho container đang chạy. Việc dòng <code>docker-253:0-...</code> lặp lại ở cả <code>loop1</code> và <code>loop5</code> có cùng bản chất phụ thuộc cha – con giống như trường hợp <code>sdb2</code> và <code>sdc</code> ở trên.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h2>Tóm tắt nhanh</h2>
+<ul>
+<li>Linux chỉ có <strong>một cây thư mục <code>/</code></strong>; mọi nguồn lưu trữ phải được <strong>mount</strong> vào một nhánh của cây.</li>
+<li>Dữ liệu đi qua <strong>4 tầng</strong>: Vật lý → Phân vùng → LVM (PV → VG → LV) → Mount.</li>
+<li><strong><code>/boot</code> nằm ngoài LVM</strong> (phân vùng chuẩn) để BIOS đọc được; phần còn lại nằm trong LVM để <strong>mở rộng nóng, gộp ổ, snapshot</strong>.</li>
+<li>LVM xé dữ liệu thành khối 4MB nên cần <strong>Driver <code>device-mapper</code></strong> ghép lại khi khởi động.</li>
+<li><strong><code>Filesystem</code></strong> là căn kho thật, <strong><code>Mounted on</code></strong> là cánh cửa dẫn vào kho.</li>
+<li><code>df -h</code> hiển thị 4 nhóm đang mount: <strong>ổ thật</strong>, <strong>RAM</strong> (<code>tmpfs</code> ≈ 50% RAM, <code>/run/user</code> ≈ 10% RAM), <strong>loop/Snap</strong> (luôn 100%, bình thường), <strong>Docker devicemapper</strong>.</li>
+<li><code>lsblk -f</code> soi toàn bộ cây thiết bị khối (kể cả phân vùng chưa mount và swap), làm rõ <code>FSTYPE</code> (<code>xfs</code>/<code>ext4</code> chứa dữ liệu, <code>LVM2_member</code> là PV cho LVM, <code>swap</code> là RAM ảo, <code>squashfs</code> là gói nén chỉ đọc) và lý giải vì sao một LV gộp nhiều ổ vật lý xuất hiện dưới nhiều ổ cha với cùng <code>UUID</code>.</li>
+<li>Đọc log: tên LVM, <code>udev</code>/<code>devtmpfs</code>, đường dẫn Snap cho biết <strong>hệ điều hành</strong>; kích thước <code>tmpfs</code> cho biết <strong>RAM</strong>; <code>Use%</code> cho biết <strong>sức khỏe</strong> ổ đĩa.</li>
+</ul>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/auto-render.min.js"></script>
+<script>
+(async () => {
+  renderMathInElement(document.body, {delimiters:[{left:'$',right:'$',display:false}], throwOnError:false});
+  mermaid.initialize({startOnLoad:false, theme:'neutral', fontFamily:'Inter, DejaVu Sans, sans-serif', flowchart:{htmlLabels:true, useMaxWidth:true, wrappingWidth:700, nodeSpacing:30, rankSpacing:28}});
+  await mermaid.run({querySelector:'pre.mermaid'});
+  await document.fonts.ready;
+  window.__done = true;
+})();
+</script></body></html>

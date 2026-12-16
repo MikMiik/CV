@@ -133,9 +133,11 @@ export function initBlog() {
     let currentPage = 1;
 
     const renderPosts = () => {
-      const matched = postItems.filter(
-        (item) => activeFilter === 'all' || item.getAttribute('data-category') === activeFilter
-      );
+      const matched = postItems.filter((item) => {
+        if (activeFilter === 'all') return true;
+        const cats = (item.getAttribute('data-category') || '').split(/\s+/);
+        return cats.includes(activeFilter);
+      });
       const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
       if (currentPage > totalPages) currentPage = 1;
 

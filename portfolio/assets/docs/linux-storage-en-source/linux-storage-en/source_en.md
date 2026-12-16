@@ -355,7 +355,9 @@ The `FSTYPE` column tells you how the Linux kernel interprets and structures dat
 
 [[FIG-LSBLK]]
 
-Looking at the block-device tree in Figure 2, Server 2's storage falls into 4 clear groups:
+[[FIG-SERVER2-MAP]]
+
+Looking at the block-device tree in Figure 2 and its 4-layer diagram in Figure 3, Server 2's storage falls into 4 clear groups:
 
 #### Group 1: Default virtual hardware of the VM (`fd0`, `sr0`)
 

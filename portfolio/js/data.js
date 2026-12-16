@@ -108,6 +108,118 @@ export const CASE_STUDIES = {
 };
 
 export const BLOG_POSTS = {
+  'linux-storage-audit-and-allocation': {
+    slug: 'linux-storage-audit-and-allocation',
+    category: 'Experience · Learning',
+    date: 'Dec 16, 2026',
+    title: 'Multi-Disk LVM Storage Audit, Docker Mounts & df -h / lsblk -f Architecture',
+    fileName: 'Linux_Storage_Architecture_LVM_and_df-h_EN.pdf',
+    pdfUrl: './assets/docs/Linux_Storage_Architecture_LVM_and_df-h_EN.pdf',
+    pdfHeading: 'Learning Deep-Dive: Linux Storage Architecture, LVM, df -h & lsblk -f (PDF)',
+    tags: ['Linux', 'LVM', 'Docker', 'Storage', 'Operations', 'PDF'],
+    sections: [
+      {
+        heading: '1. Context & Problem',
+        blocks: [
+          {
+            type: 'ul',
+            items: [
+              '**Goal:** Allocate safe disk space on a CentOS server to migrate an incoming project from another host.',
+              '**Symptom:** `df -h` showed `/home` at **93%** (`135G / 145G`), while two unfamiliar mount points appeared under `/root/home1` (`150G`) and `/root/home2` (`223G`, `69G` free) backed by an older `centos_old` Volume Group.',
+              '**Objective:** Audit the physical disks, LVM layout, and active process dependencies before deleting, merging, or reusing any volume.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '2. Storage Architecture & Risk Audit',
+        blocks: [
+          {
+            type: 'p',
+            text: 'Running `lsblk -f`, `pvs`, and `vgs` revealed **three separate physical disks** (`sda`, `sdb`, `sdc`) organized into two independent Volume Groups:'
+          },
+          {
+            type: 'table',
+            headers: ['Disk / Partition', 'Volume Group', 'Size', 'Logical Volumes', 'Role'],
+            rows: [
+              ['`/dev/sda2` (`sda` 200G)', '`centos`', '199.51G', '`centos-root` (`/` 50G), `centos-home` (`/home` 145G), `centos-swap`', 'Active OS'],
+              ['`/dev/sdb2` (`sdb` 190G)', '`centos_old`', '189.51G', '`centos_old-root` (`/root/home1` 150G), `centos_old-home` (`/root/home2` 223G), `centos_old-swap` (inactive)', 'Legacy OS disk 1'],
+              ['`/dev/sdc` (raw 200G)', '`centos_old`', '200.00G', 'Pooled with `sdb2` into `centos_old` (389.50G total)', 'Legacy expansion disk']
+            ]
+          },
+          {
+            type: 'p',
+            text: 'Checking active references uncovered **two critical hidden risks**:'
+          },
+          {
+            type: 'ol',
+            items: [
+              {
+                text: '**`/root/home2` was actively bind-mounted by a running Docker container:**',
+                subItems: [
+                  '`lsof +f -- /root/home1 /root/home2` returned **empty** because Docker containers run inside isolated mount namespaces.',
+                  'Inspecting containers via `docker inspect` revealed a live service bind-mounting `/root/home2/<app-service>/data` (`87G` total). Unmounting `/root/home2` or wiping `centos_old` blindly would break production data.'
+                ]
+              },
+              {
+                text: '**`/root/home1` and `/root/home2` were missing from `/etc/fstab` (reboot data-loss trap):**',
+                subItems: [
+                  'Searching `/etc/fstab`, `/etc/systemd/system/`, and `/etc/nginx/` for `/root/home[12]` returned nothing—meaning both volumes were mounted manually in kernel RAM only.',
+                  'On reboot, Linux clears manual mounts and reads `/etc/fstab`. The data remains intact on `sdb`/`sdc`, but `/root/home2` reverts to an empty directory on `/` (`50G`).',
+                  'If Docker starts with `restart: always` or `unless-stopped`, the daemon creates an empty `/root/home2/<app-service>/data` on `/`, causing a **double failure**: the app boots with blank data, and new writes risk filling `/` (only ~22G free) while getting shadowed if `/root/home2` is later remounted.'
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        heading: '3. Options Evaluated & Decision',
+        blocks: [
+          {
+            type: 'table',
+            headers: ['Criterion', 'Option A: Merge `centos_old` into `centos`', 'Option B: Detach `/dev/sdc` (200G) only', 'Option C: Reuse `centos_old-home` directly'],
+            rows: [
+              ['**Capacity gained**', '`/home` expands from 145G → ~534G', '+200G to `/home`', '**69G** free immediately (~130G if legacy folders cleaned)'],
+              ['**Complexity & Risk**', 'Medium (relocate 87G container, `vgremove`, `vgextend`, `lvextend -r`)', '**High** (XFS cannot shrink; requires backup, LV recreate, `pvmove`)', '**Lowest** (zero LVM changes; only persist mount in `/etc/fstab`)']
+            ]
+          },
+          {
+            type: 'callout',
+            title: '**Decision: Option C (Lowest-Risk Path)**',
+            paragraphs: [
+              'Because the incoming project has a small footprint, we chose **Option C**: deploy it onto `centos_old-home` (`69G` free) **without altering LVM or repartitioning disks**. This avoids touching `/home` (93% full), keeps the live `87G` Docker workload untouched, and avoids risky XFS backup/recreate steps.'
+            ]
+          }
+        ]
+      },
+      {
+        heading: '4. Safe Execution Checklist',
+        blocks: [
+          {
+            type: 'ol',
+            items: [
+              {
+                text: '**Persist the mount in `/etc/fstab` using UUID:**',
+                subItems: [
+                  'Look up the volume UUID with `blkid /dev/mapper/centos_old-home`.',
+                  'Add `UUID=<volume-uuid>  /root/home2  xfs  defaults,nofail  0  0` to `/etc/fstab` and verify with `mount -a` and `findmnt /root/home2`.'
+                ]
+              },
+              {
+                text: '**Handle `/root` traversal permissions for non-root services:**',
+                subItems: [
+                  'Because `/root` defaults to `700`, non-root workers (`nginx`, `node`) hit `Permission Denied` underneath `/root/home2`.',
+                  'Either expose a clean path via `mount --bind /root/home2/<project> /srv/<project>` (persisted in `/etc/fstab`), or grant traversal-only permission (`chmod o+x /root` / ACL).'
+                ]
+              },
+              '**Verify target writes:** Confirm with `df -h` that new project files consume space on `/dev/mapper/centos_old-home` rather than `/` or `/home`.'
+            ]
+          }
+        ]
+      }
+    ]
+  },
   'journey-of-a-request': {
     slug: 'journey-of-a-request',
     category: 'Learning',

@@ -240,12 +240,20 @@ function renderArticle() {
 
   if (bodyEl) {
     bodyEl.replaceChildren();
+    if (post.sections) {
+      renderStructuredArticle(bodyEl, post);
+    }
     if (post.pdfUrl) {
-      renderPdfViewer(bodyEl, post);
+      if (post.sections) {
+        const pdfSection = createEl('section', 'article-section');
+        pdfSection.append(createEl('h2', 'article-h2', post.pdfHeading || 'Reference Document (PDF)'));
+        renderPdfViewer(pdfSection, post);
+        bodyEl.append(pdfSection);
+      } else {
+        renderPdfViewer(bodyEl, post);
+      }
     } else if (post.diagramUrl) {
       renderDiagramViewer(bodyEl, post);
-    } else if (post.sections) {
-      renderStructuredArticle(bodyEl, post);
     }
   }
 

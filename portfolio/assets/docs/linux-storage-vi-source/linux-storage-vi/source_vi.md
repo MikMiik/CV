@@ -412,7 +412,9 @@ Cột `FSTYPE` cho biết cách nhân Linux diễn giải và tổ chức dữ l
 
 [[FIG-LSBLK]]
 
-Quan sát cây thiết bị khối ở Hình 2, toàn bộ hệ thống lưu trữ của Server 2 được chia thành 4 nhóm rõ rệt:
+[[FIG-SERVER2-MAP]]
+
+Quan sát cây thiết bị khối ở Hình 2 và sơ đồ 4 tầng tương ứng ở Hình 3, toàn bộ hệ thống lưu trữ của Server 2 được chia thành 4 nhóm rõ rệt:
 
 #### Nhóm 1: Thiết bị ảo mặc định của máy ảo (`fd0`, `sr0`)
 

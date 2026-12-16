@@ -127,6 +127,11 @@ fig_lsblk = ('<figure class="fig"><pre class="term"><code>' + lsblk_out + '</cod
              '<figcaption>Hình 2. Kết quả chạy <code>lsblk -f</code> trên Server 2 (CentOS, đã ẩn danh <code>UUID</code> và container ID), '
              'hiển thị đầy đủ cây thiết bị khối, <code>FSTYPE</code>, <code>UUID</code> và <code>MOUNTPOINT</code>.</figcaption></figure>')
 out = out.replace('<p>[[FIG-LSBLK]]</p>', fig_lsblk)
+svg2 = open('server2_lsblk.svg', encoding='utf8').read()
+fig_s2 = ('<figure class="fig">' + svg2 +
+          '<figcaption>Hình 3. Sơ đồ kiến trúc 4 tầng của Server 2 trích xuất từ Hình 2: tách biệt 2 Volume Group '
+          '(<code>centos</code> và <code>centos_old</code>) cùng các thiết bị ảo <code>loop</code> của Docker và Snap.</figcaption></figure>')
+out = out.replace('<p>[[FIG-SERVER2-MAP]]</p>', fig_s2)
 out = re.sub(r'MATHPH(\d+)X', lambda m: html.escape(maths[int(m.group(1))], quote=False), out)
 
 page = f'''<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
@@ -137,16 +142,16 @@ page = f'''<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">
 html {{ -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
 body {{ font-family: Inter, 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.55; color: #1e293b; }}
 h1 {{ font-size: 22pt; line-height: 1.2; margin: 0 0 6mm; color: #0f172a; border-bottom: 3px solid #2563eb; padding-bottom: 3mm; }}
-h2 {{ font-size: 15pt; margin: 9mm 0 3mm; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 1.5mm; break-after: avoid; }}
-h3 {{ font-size: 12pt; margin: 6mm 0 2mm; color: #0f172a; break-after: avoid; }}
-h4 {{ font-size: 10.5pt; margin: 4mm 0 1.5mm; color: #334155; break-after: avoid; }}
+h2 {{ font-size: 15pt; margin: 6mm 0 2.5mm; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 1.5mm; break-after: avoid; }}
+h3 {{ font-size: 12pt; margin: 5mm 0 1.8mm; color: #0f172a; break-after: avoid; }}
+h4 {{ font-size: 10.5pt; margin: 3mm 0 1mm; color: #334155; break-after: avoid; }}
 h1 code {{ font-size: inherit; background: none; color: inherit; padding: 0; white-space: nowrap; }}
 p {{ margin: 0 0 2.5mm; }}
 p:has(+ figure) {{ break-after: avoid; }}
 h3:has(+ p) {{ break-after: avoid; }}
-ul, ol {{ margin: 0 0 3mm; padding-left: 6mm; }}
-li {{ margin-bottom: 1.5mm; }}
-hr {{ border: 0; border-top: 1px solid #e2e8f0; margin: 6mm 0; }}
+ul, ol {{ margin: 0 0 2.5mm; padding-left: 6mm; }}
+li {{ margin-bottom: 0.7mm; }}
+hr {{ border: 0; border-top: 1px solid #e2e8f0; margin: 4.5mm 0; }}
 code {{ font-family: 'Liberation Mono', FreeMono, 'DejaVu Sans Mono', monospace; font-size: 8.4pt; background: #f1f5f9; padding: 0.3mm 1mm; border-radius: 1mm; color: #9a3412; }}
 pre {{ line-height: 1.14; font-size: 6.8pt; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 2mm; padding: 2.5mm 3mm; margin: 2mm 0 4mm; break-inside: avoid; overflow: hidden; }}
 pre code {{ background: none; padding: 0; color: #1e293b; font-size: 6.8pt; line-height: 1.12; white-space: pre; }}
@@ -159,7 +164,7 @@ th, td {{ border: 1px solid #cbd5e1; padding: 1.6mm 2mm; vertical-align: top; te
 th {{ background: #e0e7ff; color: #1e3a8a; }}
 tr {{ break-inside: avoid; }}
 figure.fig {{ margin: 3mm 0 5mm; break-inside: avoid; border: 1px solid #e2e8f0; border-radius: 2mm; padding: 3mm; background: #fff; }}
-figure.fig svg, figure.fig img {{ width: 100%; height: auto; display: block; border-radius: 1mm; }}
+figure.fig svg, figure.fig img {{ width: 100%; height: auto; max-height: 142mm; display: block; border-radius: 1mm; }}
 pre.term {{ background: #1e1f22; border: 1px solid #334155; border-radius: 1.5mm; padding: 2.5mm 3mm; margin: 0; line-height: 1.15; }}
 pre.term code {{ color: #e2e8f0; font-size: 6.2pt; line-height: 1.15; }}
 figcaption {{ text-align: center; font-size: 8.6pt; color: #475569; margin-top: 2mm; }}

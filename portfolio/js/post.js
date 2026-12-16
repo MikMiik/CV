@@ -1,4 +1,13 @@
 import { BLOG_POSTS } from './data.js';
+import { getLang, initI18n, t } from './i18n.js';
+
+let viPostsPromise = null;
+function loadViPosts() {
+  if (!viPostsPromise) {
+    viPostsPromise = import('./data-vi.js').then((mod) => mod.BLOG_POSTS_VI);
+  }
+  return viPostsPromise;
+}
 
 function createEl(tag, className, text) {
   const el = document.createElement(tag);
@@ -214,13 +223,15 @@ function renderStructuredArticle(container, post) {
   container.append(content);
 }
 
-function renderArticle() {
+async function renderArticle() {
+  const lang = getLang();
+  const postsMap = lang === 'vi' ? await loadViPosts() : BLOG_POSTS;
   const params = new URLSearchParams(window.location.search);
-  const keys = Object.keys(BLOG_POSTS);
+  const keys = Object.keys(postsMap);
   const slug = params.get('slug');
-  const post = (slug && BLOG_POSTS[slug]) || BLOG_POSTS[keys[0]];
+  const post = (slug && postsMap[slug]) || postsMap[keys[0]];
 
-  document.title = `${post.title} — Pham Van Minh`;
+  document.title = `${post.title} — ${t('brand', lang)}`;
 
   const metaEl = document.querySelector('[data-article-meta]');
   const titleEl = document.querySelector('[data-article-title]');
@@ -246,7 +257,7 @@ function renderArticle() {
     if (post.pdfUrl) {
       if (post.sections) {
         const pdfSection = createEl('section', 'article-section');
-        pdfSection.append(createEl('h2', 'article-h2', post.pdfHeading || 'Reference Document (PDF)'));
+        pdfSection.append(createEl('h2', 'article-h2', post.pdfHeading || t('post_pdf_fallback', lang)));
         renderPdfViewer(pdfSection, post);
         bodyEl.append(pdfSection);
       } else {
@@ -264,12 +275,12 @@ function renderArticle() {
     const nextKey = keys[idx + 1];
 
     if (prevKey) {
-      const prevLink = createEl('a', 'btn btn-secondary', `← ${BLOG_POSTS[prevKey].title}`);
+      const prevLink = createEl('a', 'btn btn-secondary', `← ${postsMap[prevKey].title}`);
       prevLink.href = `./post.html?slug=${prevKey}`;
       navEl.append(prevLink);
     }
     if (nextKey) {
-      const nextLink = createEl('a', 'btn btn-secondary', `${BLOG_POSTS[nextKey].title} →`);
+      const nextLink = createEl('a', 'btn btn-secondary', `${postsMap[nextKey].title} →`);
       nextLink.href = `./post.html?slug=${nextKey}`;
       navEl.append(nextLink);
     }
@@ -277,6 +288,10 @@ function renderArticle() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initI18n();
   initNavigation();
   renderArticle();
+  window.addEventListener('langchange', () => {
+    renderArticle();
+  });
 });

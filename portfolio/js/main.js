@@ -1,4 +1,5 @@
 import { initBlog } from './blog.js';
+import { initI18n } from './i18n.js';
 
 function initNavigation() {
   const toggleBtn = document.querySelector('[data-nav-toggle]');
@@ -30,6 +31,7 @@ function initNavigation() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initI18n();
   initNavigation();
   initBlog();
 });

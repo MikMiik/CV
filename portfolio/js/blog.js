@@ -1,4 +1,21 @@
 import { CASE_STUDIES } from './data.js';
+import { getLang, t } from './i18n.js';
+
+let viDataPromise = null;
+function loadViCaseStudies() {
+  if (!viDataPromise) {
+    viDataPromise = import('./data-vi.js').then((mod) => mod.CASE_STUDIES_VI);
+  }
+  return viDataPromise;
+}
+
+async function getCaseStudyById(id, lang = getLang()) {
+  if (lang === 'vi') {
+    const viCases = await loadViCaseStudies();
+    return viCases[id] || CASE_STUDIES[id];
+  }
+  return CASE_STUDIES[id];
+}
 
 function createElement(tag, className, textContent) {
   const el = document.createElement(tag);
@@ -7,17 +24,17 @@ function createElement(tag, className, textContent) {
   return el;
 }
 
-function renderCaseStudy(dialogBody, item) {
+function renderCaseStudy(dialogBody, item, lang = getLang()) {
   dialogBody.replaceChildren();
 
   const problemBlock = createElement('div', 'dialog-block');
   problemBlock.append(
-    createElement('span', 'dialog-block-title', 'Overview'),
+    createElement('span', 'dialog-block-title', t('modal_problem', lang)),
     createElement('p', 'prose', item.problem)
   );
 
   const archBlock = createElement('div', 'dialog-block');
-  archBlock.append(createElement('span', 'dialog-block-title', 'Architecture'));
+  archBlock.append(createElement('span', 'dialog-block-title', t('modal_architecture', lang)));
   const flow = createElement('div', 'flow-steps');
   item.architecture.forEach((step, index) => {
     flow.append(createElement('span', 'flow-step', step));
@@ -28,7 +45,7 @@ function renderCaseStudy(dialogBody, item) {
   archBlock.append(flow);
 
   const solutionBlock = createElement('div', 'dialog-block');
-  solutionBlock.append(createElement('span', 'dialog-block-title', 'Key Highlights'));
+  solutionBlock.append(createElement('span', 'dialog-block-title', t('modal_solutions', lang)));
   const list = createElement('ul', 'dialog-list');
   item.solutions.forEach((text) => {
     list.append(createElement('li', '', text));
@@ -60,7 +77,7 @@ function renderPaginationControls(container, currentPage, totalPages, onPageChan
 
   container.hidden = false;
 
-  const prevBtn = createElement('button', 'page-btn', '← Prev');
+  const prevBtn = createElement('button', 'page-btn', `← ${t('pagination_prev')}`);
   prevBtn.type = 'button';
   prevBtn.disabled = currentPage <= 1;
   prevBtn.addEventListener('click', () => onPageChange(currentPage - 1));
@@ -76,7 +93,7 @@ function renderPaginationControls(container, currentPage, totalPages, onPageChan
     container.append(numBtn);
   }
 
-  const nextBtn = createElement('button', 'page-btn', 'Next →');
+  const nextBtn = createElement('button', 'page-btn', `${t('pagination_next')} →`);
   nextBtn.type = 'button';
   nextBtn.disabled = currentPage >= totalPages;
   nextBtn.addEventListener('click', () => onPageChange(currentPage + 1));
@@ -113,6 +130,7 @@ function initProjectPagination() {
   };
 
   render();
+  window.addEventListener('langchange', () => render());
 }
 
 export function initBlog() {
@@ -172,20 +190,37 @@ export function initBlog() {
     }
 
     renderPosts();
+    window.addEventListener('langchange', () => renderPosts());
   }
 
   if (dialog && dialogTitle && dialogMeta && dialogBody) {
+    let activeCaseId = null;
+
+    const showCaseStudy = async (id, shouldOpen = true) => {
+      const lang = getLang();
+      const item = await getCaseStudyById(id, lang);
+      if (!item) return;
+
+      activeCaseId = id;
+      dialogMeta.textContent = item.meta;
+      dialogTitle.textContent = item.title;
+      renderCaseStudy(dialogBody, item, lang);
+      if (shouldOpen && !dialog.open) {
+        dialog.showModal();
+      }
+    };
+
     document.querySelectorAll('[data-case-open]').forEach((trigger) => {
       trigger.addEventListener('click', () => {
         const id = trigger.getAttribute('data-case-open');
-        const item = CASE_STUDIES[id];
-        if (!item) return;
-
-        dialogMeta.textContent = item.meta;
-        dialogTitle.textContent = item.title;
-        renderCaseStudy(dialogBody, item);
-        dialog.showModal();
+        if (id) showCaseStudy(id, true);
       });
+    });
+
+    window.addEventListener('langchange', () => {
+      if (dialog.open && activeCaseId) {
+        showCaseStudy(activeCaseId, false);
+      }
     });
 
     closeBtn?.addEventListener('click', () => dialog.close());

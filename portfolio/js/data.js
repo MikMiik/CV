@@ -112,7 +112,7 @@ export const BLOG_POSTS = {
     slug: 'linux-storage-audit-and-allocation',
     category: 'Experience · Learning',
     date: 'Dec 16, 2026',
-    title: 'Multi-Disk LVM Storage Audit, Docker Mounts & df -h / lsblk -f Architecture',
+    title: 'Multi-Disk LVM Storage Audit',
     fileName: 'Linux_Storage_Architecture_LVM_and_df-h_EN.pdf',
     pdfUrl: './assets/docs/Linux_Storage_Architecture_LVM_and_df-h_EN.pdf',
     pdfHeading: 'Learning Deep-Dive: Linux Storage Architecture, LVM, df -h & lsblk -f (PDF)',

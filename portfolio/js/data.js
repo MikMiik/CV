@@ -186,32 +186,33 @@ export const BLOG_POSTS = {
             type: 'callout',
             title: '**Decision: Option C (Lowest-Risk Path)**',
             paragraphs: [
-              'Because the incoming project has a small footprint, we chose **Option C**: deploy it onto `centos_old-home` (`69G` free) **without altering LVM or repartitioning disks**. This avoids touching `/home` (93% full), keeps the live `87G` Docker workload untouched, and avoids risky XFS backup/recreate steps.'
+              'Because the incoming project has a small footprint, we chose **Option C**: place it on `centos_old-home` (`/root/home2`, `69G` free) **without altering LVM or repartitioning disks**. The current approach creates a dedicated user whose home directory points directly to `centos_old-home` via `-d` (`--home-dir`), leaving `/home` (93% full) and the live `87G` Docker workload untouched.'
             ]
+          },
+          {
+            type: 'code',
+            content: `# Create target directory and allow traversal through /root
+mkdir -p /root/home2/project_user
+chmod o+x /root
+
+# Create user with home directory directly on centos_old-home
+useradd -m -d /root/home2/project_user -s /bin/bash project_user`
+          },
+          {
+            type: 'p',
+            text: 'Upon login, `project_user` works inside `/root/home2/project_user`, writing exclusively to `/dev/mapper/centos_old-home` (`223G`) without consuming any space on `/home` (`145G`).'
           }
         ]
       },
       {
-        heading: '4. Safe Execution Checklist',
+        heading: '4. Recommended Hardening Steps',
         blocks: [
           {
-            type: 'ol',
+            type: 'ul',
             items: [
-              {
-                text: '**Persist the mount in `/etc/fstab` using UUID:**',
-                subItems: [
-                  'Look up the volume UUID with `blkid /dev/mapper/centos_old-home`.',
-                  'Add `UUID=<volume-uuid>  /root/home2  xfs  defaults,nofail  0  0` to `/etc/fstab` and verify with `mount -a` and `findmnt /root/home2`.'
-                ]
-              },
-              {
-                text: '**Handle `/root` traversal permissions for non-root services:**',
-                subItems: [
-                  'Because `/root` defaults to `700`, non-root workers (`nginx`, `node`) hit `Permission Denied` underneath `/root/home2`.',
-                  'Either expose a clean path via `mount --bind /root/home2/<project> /srv/<project>` (persisted in `/etc/fstab`), or grant traversal-only permission (`chmod o+x /root` / ACL).'
-                ]
-              },
-              '**Verify target writes:** Confirm with `df -h` that new project files consume space on `/dev/mapper/centos_old-home` rather than `/` or `/home`.'
+              '**Persist mount in `/etc/fstab` via UUID:** Run `blkid /dev/mapper/centos_old-home`, add `UUID=<uuid>  /root/home2  xfs  defaults,nofail  0  0` to `/etc/fstab`, and verify with `mount -a && findmnt /root/home2`.',
+              '**Decouple path from `/root` (optional):** Expose `/root/home2/project_user` at `/srv/project_user` via `mount --bind`, or use a targeted ACL (`setfacl -m u:project_user:x /root`) instead of `chmod o+x /root`.',
+              '**Verify disk usage:** Confirm with `df -h` that project writes land on `/dev/mapper/centos_old-home`.'
             ]
           }
         ]

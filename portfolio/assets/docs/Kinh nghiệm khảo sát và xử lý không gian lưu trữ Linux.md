@@ -17,11 +17,11 @@
 
 Server 2 chạy trên **3 ổ đĩa vật lý tách biệt** (`sda`, `sdb`, `sdc`):
 
-| Ổ cứng / Phân vùng | Volume Group (VG) | Dung lượng | Logical Volume (LV) bên trong | Vai trò |
-| --- | --- | --- | --- | --- |
-| `/dev/sda2` (ổ `sda` 200G) | `centos` | 199.51G (64M free) | `centos-root` (`/` 50G), `centos-home` (`/home` 145G), `centos-swap` (`[SWAP]`) | Hệ điều hành chính |
-| `/dev/sdb2` (ổ `sdb` 190G) | `centos_old` | 189.51G (0 free) | `centos_old-root` (`/root/home1` 150G), `centos_old-home` (`/root/home2` 223G), `centos_old-swap` (không kích hoạt) | Ổ hệ điều hành cũ |
-| `/dev/sdc` (toàn bộ ổ `sdc` 200G) | `centos_old` | 200.00G (60M free) | Gộp chung với `sdb2` tạo thành VG `centos_old` tổng **389.50G** | Ổ mở rộng của hệ thống cũ |
+| Ổ cứng / Phân vùng                | Volume Group (VG) | Dung lượng         | Logical Volume (LV) bên trong                                                                                       | Vai trò                   |
+| --------------------------------- | ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `/dev/sda2` (ổ `sda` 200G)        | `centos`          | 199.51G (64M free) | `centos-root` (`/` 50G), `centos-home` (`/home` 145G), `centos-swap` (`[SWAP]`)                                     | Hệ điều hành chính        |
+| `/dev/sdb2` (ổ `sdb` 190G)        | `centos_old`      | 189.51G (0 free)   | `centos_old-root` (`/root/home1` 150G), `centos_old-home` (`/root/home2` 223G), `centos_old-swap` (không kích hoạt) | Ổ hệ điều hành cũ         |
+| `/dev/sdc` (toàn bộ ổ `sdc` 200G) | `centos_old`      | 200.00G (60M free) | Gộp chung với `sdb2` tạo thành VG `centos_old` tổng **389.50G**                                                     | Ổ mở rộng của hệ thống cũ |
 
 ### 2.2. Hai phát hiện rủi ro quan trọng
 
@@ -56,37 +56,36 @@ Server 2 chạy trên **3 ổ đĩa vật lý tách biệt** (`sda`, `sdb`, `sdc
 
 ## 3. Phân tích các phương án xử lý
 
-| Tiêu chí | Phương án A: Gộp toàn bộ `centos_old` vào `centos` (mở rộng `/home`) | Phương án B: Tách riêng 1 ổ (`sdc` 200G) khỏi `centos_old` | Phương án C: Tận dụng trực tiếp `centos_old-home` (đổi mount point chuẩn hơn `/root/home2`) |
-| --- | --- | --- | --- |
-| **Dung lượng có thêm** | `/home` tăng từ 145G → **~534G** | `/home` tăng thêm +200G | **69G** sẵn có (tới **~135G** nếu dọn thư mục cũ trên `home2`) |
+| Tiêu chí                 | Phương án A: Gộp toàn bộ `centos_old` vào `centos` (mở rộng `/home`)                                                                    | Phương án B: Tách riêng 1 ổ (`sdc` 200G) khỏi `centos_old`                                      | Phương án C: Tận dụng trực tiếp `centos_old-home` (đổi mount point chuẩn hơn `/root/home2`)         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Dung lượng có thêm**   | `/home` tăng từ 145G → **~534G**                                                                                                        | `/home` tăng thêm +200G                                                                         | **69G** sẵn có (tới **~135G** nếu dọn thư mục cũ trên `home2`)                                      |
 | **Độ phức tạp & Rủi ro** | Trung bình (phải dời `hmmm` 87G tạm ra ngoài hoặc sang `/home` sau khi dọn rác, rồi `vgremove centos_old` + `vgextend` + `lvextend -r`) | **Cao** (vì XFS **không hỗ trợ shrink**, phải backup/xóa/tạo lại LV mới `pvmove /dev/sdc` được) | **Thấp nhất** (không đụng LVM; chỉ cần thêm vào `/etc/fstab` và nên mount sang `/data` hoặc `/srv`) |
-| **Chuẩn mực vận hành** | Cao (gom toàn bộ về 1 VG `centos` sạch sẽ) | Thấp (tốn công giữ lại hệ điều hành cũ không dùng) | Trung bình–Cao nếu đổi mount point sang `/srv` hoặc `/data` và khai báo `/etc/fstab` |
+| **Chuẩn mực vận hành**   | Cao (gom toàn bộ về 1 VG `centos` sạch sẽ)                                                                                              | Thấp (tốn công giữ lại hệ điều hành cũ không dùng)                                              | Trung bình–Cao nếu đổi mount point sang `/srv` hoặc `/data` và khai báo `/etc/fstab`                |
 
 ---
 
-## 4. Quyết định đã chốt & Kế hoạch thực thi (Phương án C)
+## 4. Quyết định & Đề xuất gia cố (Phương án C)
 
-- **Quyết định:** Dự án chuyển từ server khác về có dung lượng nhỏ, nên chọn **Phương án C** — tận dụng trực tiếp phân vùng `centos_old-home` (hiện mount tại `/root/home2`, còn trống **69G**) và **không can thiệp vào việc phân bổ lại tài nguyên LVM / bảng phân vùng** để giữ rủi ro ở mức thấp nhất.
+- **Quyết định & Phương pháp hiện tại:** Dự án chuyển về có dung lượng nhỏ, nên chọn **Phương án C** — **không can thiệp LVM / bảng phân vùng**; tạo user mới trỏ trực tiếp thư mục home sang ổ `centos_old-home` (`/root/home2`, còn trống **69G**) bằng cờ `-d` (`--home-dir`).
 - **Lý do kỹ thuật:**
-  - Không làm phình thêm phân vùng `/home` chính (đang ở mức cảnh báo 93%).
+  - Không làm phình thêm phân vùng `/home` chính (đang ở mức 93%).
   - Tránh rủi ro mất dữ liệu hoặc downtime cho container Docker đang chạy tại `/root/home2/hmmm/data` (87G).
-  - XFS không hỗ trợ shrink nên không cần thao tác backup/recreate LV phức tạp; nếu sau này cần thêm chỗ trên `centos_old-home`, có thể dọn các thư mục cũ (`html` 30G, `public_html` 17G, `new_taxiairport.vn` 11G) để lấy thêm ~60G.
 
-### Checklist triển khai an toàn trên Server 2
+### Tạo user với thư mục home trên `centos_old-home`
 
-1. **Khắc phục triệt để lỗi mất mount khi reboot (`/etc/fstab`):**
-   - Lấy UUID chính xác của `centos_old-home`: `blkid /dev/mapper/centos_old-home`
-   - Thêm vào `/etc/fstab` bằng UUID (kèm tùy chọn `defaults,nofail` để tránh treo boot nếu ổ gặp sự cố):
-     ```fstab
-     UUID=<uuid-của-centos_old-home>  /root/home2  xfs  defaults,nofail  0  0
-     ```
-   - Kiểm tra cú pháp mount mà không cần reboot: `mount -a` (và kiểm tra lại bằng `findmnt /root/home2`).
-2. **Xử lý quyền truy cập khi đặt dự án dưới `/root/home2`:**
-   - Mặc định `/root` có quyền `700` (`drwx------`), nên nếu dịch vụ mới (Nginx, Node.js, user thường) chạy dưới quyền non-root sẽ gặp lỗi `Permission Denied` khi đi qua `/root`.
-   - **Hai cách xử lý:**
-     - *Cách 1 (Khuyến nghị nếu chỉ chạy Docker / root hoặc dễ đổi path):* Giữ nguyên `/root/home2` cho `hmmm` để không đụng container đang chạy, hoặc dùng `mount --bind` gắn một thư mục con trên `centos_old-home` sang `/srv/<ten-du-an>` cho dự án mới (khai báo thêm dòng bind mount trong `/etc/fstab`).
-     - *Cách 2 (Nếu dịch vụ chạy non-root trực tiếp dưới `/root/home2`):* Cấp quyền `o+x` (`chmod o+x /root`) hoặc ACL (`setfacl -m u:<user>:x /root`) chỉ vừa đủ để user dịch vụ đi xuyên qua `/root` mà không liệt kê được file bên trong.
-3. **Triển khai dự án mới & kiểm tra lại sau khi chuyển:**
-   - Tạo thư mục dự án trên `centos_old-home` (hoặc qua bind mount `/srv/<ten-du-an>`).
-   - Chạy `df -h` xác nhận dung lượng trừ đúng vào `/dev/mapper/centos_old-home` (223G), không ăn vào `/` (50G) hay `/home` (145G).
-- [ ] Hoàn tất chuyển dự án, xác nhận `mount -a` và dịch vụ chạy ổn định, sau đó ẩn danh thông tin nội bộ để đưa phần Experience này lên Portfolio.
+```bash
+# Tạo thư mục và cấp quyền đi qua /root cho user thường
+mkdir -p /root/home2/project_user
+chmod o+x /root
+
+# Tạo user mới trỏ thẳng home directory về /root/home2/project_user
+useradd -m -d /root/home2/project_user -s /bin/bash project_user
+```
+
+Khi đăng nhập, `project_user` làm việc mặc định trong `/root/home2/project_user`; toàn bộ dữ liệu đi thẳng xuống `/dev/mapper/centos_old-home` (`223G`) mà không chiếm dụng `/home` (`145G`).
+
+### Các bước gia cố đề xuất thêm
+
+1. **Cố định mount trong `/etc/fstab` bằng UUID:** Lấy UUID từ `blkid /dev/mapper/centos_old-home`, thêm `UUID=<uuid>  /root/home2  xfs  defaults,nofail  0  0` vào `/etc/fstab`, rồi kiểm tra bằng `mount -a && findmnt /root/home2`.
+2. **Tách đường dẫn khỏi `/root` (nếu cần):** Dùng `mount --bind /root/home2/project_user /srv/project_user` (hoặc cấp ACL `setfacl -m u:project_user:x /root`) thay vì mở `o+x` trên `/root`.
+3. **Kiểm tra dung lượng sau triển khai:** Chạy `df -h` xác nhận dữ liệu trừ đúng vào `/dev/mapper/centos_old-home`, không ăn vào `/` hay `/home`.

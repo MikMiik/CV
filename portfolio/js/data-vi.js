@@ -181,34 +181,33 @@ export const BLOG_POSTS_VI = {
         ]
       },
       {
-        heading: '5. Quyết định đã chốt & Checklist triển khai an toàn (Phương án C)',
+        heading: '5. Quyết định & Đề xuất gia cố (Phương án C)',
         blocks: [
           {
             type: 'p',
-            text: 'Vì dự án chuyển từ máy chủ khác sang có dung lượng nhỏ, tôi chọn **Phương án C** — tận dụng trực tiếp phân vùng `centos_old-home` (đang còn trống **69G**) và **không can thiệp vào việc phân bổ lại tài nguyên LVM** để giữ rủi ro vận hành ở mức thấp nhất.'
-          },
-          {
-            type: 'p',
-            text: 'Phương án này vừa không làm đầy thêm `/home` (đang ở ngưỡng 93%), vừa tránh hoàn toàn rủi ro downtime cho container 87G đang chạy. Các bước gia cố bắt buộc đi kèm:'
-          },
-          {
-            type: 'ul',
-            items: [
-              '**Cố định mount trong `/etc/fstab` bằng UUID:** Lấy UUID bằng `blkid /dev/mapper/centos_old-home`, khai báo kèm cờ `defaults,nofail` để tránh treo boot nếu ổ lỗi, và kiểm tra an toàn không cần reboot bằng `mount -a` + `findmnt /root/home2`.',
-              '**Xử lý giới hạn quyền `700` của thư mục `/root`:** Nếu dịch vụ mới chạy dưới user non-root (Nginx, Node.js), tránh đi xuyên qua `/root` bằng cách tạo `mount --bind` từ thư mục con trên `centos_old-home` sang `/srv/<ten-du-an>` (khai báo thêm trong `/etc/fstab`), hoặc cấp quyền đi qua tối thiểu bằng ACL (`setfacl -m u:<user>:x /root`).',
-              '**Xác minh phân bổ đĩa sau khi chuyển:** Chạy `df -h` xác nhận dữ liệu dự án mới trừ đúng vào `/dev/mapper/centos_old-home`, không ăn vào `/` hay `/home`.'
-            ]
+            text: 'Vì dự án chuyển từ máy chủ khác sang có dung lượng nhỏ, tôi chọn **Phương án C** — tận dụng trực tiếp phân vùng `centos_old-home` (đang gắn tại `/root/home2` với **69G** trống) và **không can thiệp vào LVM**. Phương pháp hiện tại là tạo user mới và trỏ thẳng home directory sang `centos_old-home` bằng cờ `-d` (`--home-dir`), vừa không làm đầy thêm `/home` (93%), vừa tránh downtime cho container 87G đang chạy:'
           },
           {
             type: 'code',
-            content: `# 1. Lấy UUID của phân vùng centos_old-home
-blkid /dev/mapper/centos_old-home
+            content: `# Tạo thư mục và cấp quyền đi qua /root cho user thường
+mkdir -p /root/home2/project_user
+chmod o+x /root
 
-# 2. Khai báo cố định trong /etc/fstab (kèm nofail để an toàn khi boot)
-UUID=<uuid-cua-centos_old-home>  /root/home2  xfs  defaults,nofail  0  0
-
-# 3. Kiểm tra cấu hình mount mà không cần reboot
-mount -a && findmnt /root/home2`
+# Tạo user mới trỏ thẳng thư mục chính về /root/home2/project_user
+useradd -m -d /root/home2/project_user -s /bin/bash project_user`
+          },
+          {
+            type: 'p',
+            text: 'Khi đăng nhập, `project_user` làm việc mặc định trong `/root/home2/project_user` và toàn bộ dữ liệu đi xuống `/dev/mapper/centos_old-home` (`223G`), không chiếm dụng `/home` (`145G`).'
+          },
+          { type: 'h3', text: 'Các bước gia cố đề xuất thêm' },
+          {
+            type: 'ul',
+            items: [
+              '**Cố định mount trong `/etc/fstab` bằng UUID:** Lấy UUID từ `blkid /dev/mapper/centos_old-home`, thêm `UUID=<uuid>  /root/home2  xfs  defaults,nofail  0  0` vào `/etc/fstab` và kiểm tra bằng `mount -a && findmnt /root/home2`.',
+              '**Tách đường dẫn khỏi `/root` (nếu cần):** Dùng `mount --bind /root/home2/project_user /srv/project_user` hoặc cấp ACL (`setfacl -m u:project_user:x /root`) thay vì mở `o+x` toàn cục trên `/root`.',
+              '**Xác minh dung lượng:** Chạy `df -h` xác nhận dữ liệu mới trừ đúng vào `/dev/mapper/centos_old-home`.'
+            ]
           }
         ]
       }

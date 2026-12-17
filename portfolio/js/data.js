@@ -17,9 +17,7 @@ export const CASE_STUDIES = {
     ],
     links: [
       { label: 'nextu.vn', href: 'https://nextu.vn/' },
-      { label: 'nextstay.vn', href: 'https://nextstay.vn/' },
-      { label: 'NextU V2 PDF', href: './post.html?slug=nextu-v2-system-design' },
-      { label: 'NextStay V2 PDF', href: './post.html?slug=nextstay-v2-system-design' }
+      { label: 'nextstay.vn', href: 'https://nextstay.vn/' }
     ]
   },
   tyhh: {
@@ -665,24 +663,6 @@ export const BLOG_POSTS = {
         ]
       }
     ]
-  },
-  'nextu-v2-system-design': {
-    slug: 'nextu-v2-system-design',
-    category: 'Experience',
-    date: '2026',
-    title: 'NextU V2 — System Analysis & Design',
-    fileName: 'nextu-v2-system-design.pdf',
-    pdfUrl: './assets/docs/nextu-v2-system-design.pdf',
-    tags: ['System Design', 'NextU V2', 'PDF']
-  },
-  'nextstay-v2-system-design': {
-    slug: 'nextstay-v2-system-design',
-    category: 'Experience',
-    date: '2026',
-    title: 'NextStay V2 — System Analysis & Design',
-    fileName: 'nextstay-v2-system-design.pdf',
-    pdfUrl: './assets/docs/nextstay-v2-system-design.pdf',
-    tags: ['System Design', 'NextStay V2', 'PDF']
   },
   'asterisk-ip-block-incident-audit': {
     slug: 'asterisk-ip-block-incident-audit',

@@ -17,9 +17,7 @@ export const CASE_STUDIES_VI = {
     ],
     links: [
       { label: 'nextu.vn', href: 'https://nextu.vn/' },
-      { label: 'nextstay.vn', href: 'https://nextstay.vn/' },
-      { label: 'PDF Thiết kế NextU V2', href: './post.html?slug=nextu-v2-system-design' },
-      { label: 'PDF Thiết kế NextStay V2', href: './post.html?slug=nextstay-v2-system-design' }
+      { label: 'nextstay.vn', href: 'https://nextstay.vn/' }
     ]
   },
   tyhh: {
@@ -829,22 +827,6 @@ last -F | grep "2026" | head -n 20`
         ]
       }
     ]
-  },
-  'nextu-v2-system-design': {
-    slug: 'nextu-v2-system-design',
-    category: 'Kinh nghiệm',
-    date: '2026',
-    title: 'NextU V2 — Phân tích & Thiết kế Hệ thống (PDF)',
-    tags: ['System Design', 'Microservices', 'NextU V2', 'PDF'],
-    pdfUrl: './assets/docs/nextu-v2-system-design.pdf'
-  },
-  'nextstay-v2-system-design': {
-    slug: 'nextstay-v2-system-design',
-    category: 'Kinh nghiệm',
-    date: '2026',
-    title: 'NextStay V2 — Phân tích & Thiết kế Hệ thống (PDF)',
-    tags: ['System Design', 'Marketplace', 'NextStay V2', 'PDF'],
-    pdfUrl: './assets/docs/nextstay-v2-system-design.pdf'
   },
   'ssh-key-authentication-setup': {
     slug: 'ssh-key-authentication-setup',
